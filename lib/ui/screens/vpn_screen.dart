@@ -201,6 +201,23 @@ class _VpnScreenState extends State<VpnScreen> {
             ),
           if (vpn.configured) ...[
             ListTile(
+              leading: Icon(vpn.active ? Icons.link_off : Icons.power_settings_new),
+              title: Text(vpn.active ? 'Desactivar ahora' : 'Activar ahora'),
+              subtitle: Text(
+                vpn.active
+                    ? 'Vuelve a la conexión normal hasta que haga falta otra vez'
+                    : 'Hasta que cierres la app, aunque el modo sea otro',
+              ),
+              enabled: !_busy,
+              onTap: () => _run(() async {
+                if (vpn.active) {
+                  await vpn.stop();
+                  return 'VPN desactivada';
+                }
+                return await vpn.start() ? 'VPN activada' : 'No conecta: ${vpn.lastError}';
+              }),
+            ),
+            ListTile(
               leading: const Icon(Icons.network_check),
               title: const Text('Probar conexión'),
               enabled: !_busy,

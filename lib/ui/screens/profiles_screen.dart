@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/vpn.dart';
 import '../../state/app_state.dart';
 import '../../xtream/models.dart';
 import '../widgets/brand.dart';
 import 'sync_screen.dart';
+import 'vpn_screen.dart';
 import '../widgets/focusable.dart';
 import '../widgets/tv_text_field.dart';
 
@@ -19,6 +21,34 @@ class ProfilesScreen extends StatefulWidget {
 class _ProfilesScreenState extends State<ProfilesScreen> {
   bool _triedAuto = false;
 
+  /// The list last tried, to retry it through the VPN.
+  XtreamProfile? _tried;
+  bool _vpnStarting = false;
+
+  void _connect(XtreamProfile p) {
+    _tried = p;
+    context.read<AppState>().connect(p);
+  }
+
+  /// Blocked list (a regional block, the operator...): bring the tunnel up
+  /// now, whatever the VPN mode, and try again.
+  Future<void> _connectViaVpn() async {
+    final p = _tried;
+    setState(() => _vpnStarting = true);
+    final ok = await Vpn.instance.start();
+    if (!mounted) return;
+    setState(() => _vpnStarting = false);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('La VPN no conecta: ${Vpn.instance.lastError}')),
+      );
+      return;
+    }
+    if (p != null) _connect(p);
+  }
+
+  void _openVpn() => Navigator.push(context, MaterialPageRoute(builder: (_) => const VpnScreen()));
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -26,7 +56,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     _triedAuto = true;
     final app = context.read<AppState>();
     final last = app.profiles.where((p) => p.id == app.lastProfileId).firstOrNull;
-    if (last != null) WidgetsBinding.instance.addPostFrameCallback((_) => app.connect(last));
+    if (last != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connect(last));
   }
 
   Future<void> _edit([XtreamProfile? p]) async {
@@ -40,7 +70,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final connecting = app.status == ConnectionStatus.connecting;
+    final vpn = context.watch<Vpn>();
+    final connecting = app.status == ConnectionStatus.connecting || _vpnStarting;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -60,14 +91,41 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     icon: const Icon(Icons.sync),
                     label: const Text('Recibir de otro aparato'),
                   ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: _openVpn,
+                    icon: Icon(vpn.active ? Icons.vpn_lock : Icons.vpn_key_outlined),
+                    label: Text(vpn.active ? 'VPN activa' : 'VPN'),
+                  ),
                 ],
               ),
               const SizedBox(height: 24),
               if (connecting) const LinearProgressIndicator(),
-              if (app.status == ConnectionStatus.error)
+              if (app.status == ConnectionStatus.error && !_vpnStarting)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(app.error ?? 'Error', style: const TextStyle(color: Colors.redAccent)),
+                  child: Wrap(
+                    spacing: 16,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(app.error ?? 'Error', style: const TextStyle(color: Colors.redAccent)),
+                      // A list blocked where you are may still work through the VPN.
+                      if (!vpn.active && vpn.configured && _tried != null)
+                        FilledButton.icon(
+                          autofocus: true,
+                          onPressed: _connectViaVpn,
+                          icon: const Icon(Icons.vpn_lock),
+                          label: const Text('Conectar por VPN'),
+                        )
+                      else if (!vpn.configured)
+                        OutlinedButton.icon(
+                          onPressed: _openVpn,
+                          icon: const Icon(Icons.vpn_key_outlined),
+                          label: const Text('Configurar VPN'),
+                        ),
+                    ],
+                  ),
                 ),
               Expanded(
                 child: Wrap(
@@ -80,7 +138,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                         height: 140,
                         child: FocusableCard(
                           autofocus: i == 0,
-                          onTap: connecting ? null : () => app.connect(p),
+                          onTap: connecting ? null : () => _connect(p),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
                             child: Column(

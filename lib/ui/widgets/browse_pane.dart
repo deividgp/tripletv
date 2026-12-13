@@ -133,6 +133,29 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
   /// Category the remote is resting on (auto-load only if it is still there).
   String? _focusedCategory;
 
+  /// Back from the grid with ←, the remote returns to the category it came
+  /// from, not to the one that happens to be at the same height.
+  final _catNodes = <String, FocusNode>{};
+  final _catsFocus = FocusNode(debugLabel: 'categories', skipTraversal: true, canRequestFocus: false);
+  String? _lastCategory;
+  String? _returnTo;
+
+  FocusNode _catNode(String id) => _catNodes.putIfAbsent(id, () => FocusNode(debugLabel: 'cat $id'));
+
+  void _onGridFocus(bool has) {
+    if (has) {
+      _returnTo = _lastCategory;
+      return;
+    }
+    final back = _returnTo == null ? null : _catNodes[_returnTo];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = back?.context;
+      if (!mounted || back == null || ctx == null || back.hasPrimaryFocus || !_catsFocus.hasFocus) return;
+      back.requestFocus();
+      Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 150));
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -155,6 +178,10 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
       p.listenable.removeListener(_onPinnedChanged);
     }
     _debounce?.cancel();
+    for (final n in _catNodes.values) {
+      n.dispose();
+    }
+    _catsFocus.dispose();
     super.dispose();
   }
 
@@ -219,6 +246,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
       child: ListTile(
         // Start the remote on the selected category when the screen opens.
         autofocus: sel,
+        focusNode: _catNode(c.id),
         visualDensity: VisualDensity.compact,
         selected: sel,
         selectedTileColor: scheme.primary.withValues(alpha: 0.15),
@@ -248,6 +276,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
             return;
           }
           _focusedCategory = c.id;
+          _lastCategory = c.id;
           // Load the category after resting on it, as TV launchers do; but not
           // if the remote has already moved on (reloading the grid under the
           // focus is what made navigation lose its place).
@@ -274,181 +303,192 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
       children: [
         SizedBox(
           width: 300,
-          child: FocusTraversalGroup(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.onManageCategories != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                    child: TextButton.icon(
-                      onPressed: widget.onManageCategories,
-                      icon: const Icon(Icons.visibility_off, size: 18),
-                      label: const Text('Ocultar categorías'),
+          child: Focus(
+            focusNode: _catsFocus,
+            child: FocusTraversalGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.onManageCategories != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                      child: TextButton.icon(
+                        onPressed: widget.onManageCategories,
+                        icon: const Icon(Icons.visibility_off, size: 18),
+                        label: const Text('Ocultar categorías'),
+                      ),
+                    ),
+                  Expanded(
+                    child: ListenableBuilder(
+                      listenable: widget.pins ?? const _NoListenable(),
+                      builder: (context, _) {
+                        final ordered = _ordered(cats);
+                        final p = widget.pinned.length;
+                        return ListView.builder(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: ordered.length + 1 + p,
+                          itemBuilder: (context, i) {
+                            final c = i < p
+                                ? Category(_pinnedId(i), widget.pinned[i].name)
+                                : i == p
+                                ? const Category(_allId, 'Todos')
+                                : ordered[i - 1 - p];
+                            return _categoryTile(c, scheme);
+                          },
+                        );
+                      },
                     ),
                   ),
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: widget.pins ?? const _NoListenable(),
-                    builder: (context, _) {
-                      final ordered = _ordered(cats);
-                      final p = widget.pinned.length;
-                      return ListView.builder(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemCount: ordered.length + 1 + p,
-                        itemBuilder: (context, i) {
-                          final c = i < p
-                              ? Category(_pinnedId(i), widget.pinned[i].name)
-                              : i == p
-                              ? const Category(_allId, 'Todos')
-                              : ordered[i - 1 - p];
-                          return _categoryTile(c, scheme);
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
         const VerticalDivider(width: 1),
         Expanded(
-          child: FocusTraversalGroup(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TvTextField(
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.search),
-                            hintText: 'Filtrar',
-                            isDense: true,
-                            border: OutlineInputBorder(),
+          child: Focus(
+            skipTraversal: true,
+            canRequestFocus: false,
+            onFocusChange: _onGridFocus,
+            child: FocusTraversalGroup(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TvTextField(
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.search),
+                              hintText: 'Filtrar',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                            onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
                           ),
-                          onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
                         ),
-                      ),
-                      if (rf != null) ...[
-                        const SizedBox(width: 16),
-                        const Text('IMDb ≥'),
-                        const SizedBox(width: 8),
-                        DropdownButton<double>(
-                          value: _minRating,
-                          underline: const SizedBox.shrink(),
-                          items: [
-                            for (final r in kMinRatings)
-                              DropdownMenuItem(value: r, child: Text(r == 0 ? 'Todas' : r.toStringAsFixed(1))),
-                          ],
-                          onChanged: (v) => setState(() {
-                            _minRating = v ?? 0;
-                            _ratingsAskedFor = null;
-                          }),
-                        ),
+                        if (rf != null) ...[
+                          const SizedBox(width: 16),
+                          const Text('IMDb ≥'),
+                          const SizedBox(width: 8),
+                          DropdownButton<double>(
+                            value: _minRating,
+                            underline: const SizedBox.shrink(),
+                            items: [
+                              for (final r in kMinRatings)
+                                DropdownMenuItem(value: r, child: Text(r == 0 ? 'Todas' : r.toStringAsFixed(1))),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _minRating = v ?? 0;
+                              _ratingsAskedFor = null;
+                            }),
+                          ),
+                        ],
+                        if (widget.sorts.length > 1) ...[
+                          const SizedBox(width: 16),
+                          const Icon(Icons.sort),
+                          const SizedBox(width: 8),
+                          DropdownButton<int>(
+                            value: _sort,
+                            underline: const SizedBox.shrink(),
+                            items: [
+                              for (final (i, s) in widget.sorts.indexed)
+                                DropdownMenuItem(value: i, child: Text(s.label)),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _sort = v ?? 0;
+                              _preparedFor = null;
+                            }),
+                          ),
+                        ],
                       ],
-                      if (widget.sorts.length > 1) ...[
-                        const SizedBox(width: 16),
-                        const Icon(Icons.sort),
-                        const SizedBox(width: 8),
-                        DropdownButton<int>(
-                          value: _sort,
-                          underline: const SizedBox.shrink(),
-                          items: [
-                            for (final (i, s) in widget.sorts.indexed) DropdownMenuItem(value: i, child: Text(s.label)),
-                          ],
-                          onChanged: (v) => setState(() {
-                            _sort = v ?? 0;
-                            _preparedFor = null;
-                          }),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-                ?widget.header,
-                Expanded(
-                  child: FutureBuilder<List<T>>(
-                    future: _items,
-                    builder: (context, snap) {
-                      if (snap.hasError) {
-                        return ErrorView(
-                          '${snap.error}',
-                          onRetry: () {
-                            final s = _selected;
-                            _selected = null;
-                            if (s != null) _select(s);
+                  ?widget.header,
+                  Expanded(
+                    child: FutureBuilder<List<T>>(
+                      future: _items,
+                      builder: (context, snap) {
+                        if (snap.hasError) {
+                          return ErrorView(
+                            '${snap.error}',
+                            onRetry: () {
+                              final s = _selected;
+                              _selected = null;
+                              if (s != null) _select(s);
+                            },
+                          );
+                        }
+                        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                        var items = snap.data!;
+                        if (_filter.isNotEmpty) {
+                          items = items.where((e) => widget.nameOf(e).toLowerCase().contains(_filter)).toList();
+                        }
+                        if (items.isEmpty) return const Center(child: Text('Nada por aquí'));
+                        final sort = widget.sorts.isEmpty
+                            ? null
+                            : widget.sorts[_sort.clamp(0, widget.sorts.length - 1)];
+                        if (sort?.prepare != null && !identical(_preparedFor, snap.data)) {
+                          _preparedFor = snap.data;
+                          sort!.prepare!(items);
+                        }
+                        final filtering = rf != null && _minRating > 0;
+                        if (filtering && !identical(_ratingsAskedFor, snap.data)) {
+                          _ratingsAskedFor = snap.data;
+                          rf.prefetch(items);
+                        }
+                        final listenable = Listenable.merge([?widget.sortListenable, if (filtering) rf.listenable]);
+                        return ListenableBuilder(
+                          listenable: listenable,
+                          builder: (context, _) {
+                            var shown = items;
+                            if (filtering) {
+                              shown = items.where((e) => (rf.ratingOf(e) ?? -1) >= _minRating).toList();
+                            }
+                            if (sort?.compare != null) shown = [...shown]..sort(sort!.compare);
+                            final pending = filtering ? rf.pending() : 0;
+                            return Column(
+                              children: [
+                                if (filtering)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          '${shown.length} con nota IMDb ≥ ${_minRating.toStringAsFixed(1)}',
+                                          style: const TextStyle(color: Colors.white70),
+                                        ),
+                                        if (pending > 0) ...[
+                                          const SizedBox(width: 12),
+                                          const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'consultando $pending notas…',
+                                            style: const TextStyle(color: Colors.white54),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: shown.isEmpty
+                                      ? Center(child: Text(pending > 0 ? 'Consultando notas…' : 'Nada con esa nota'))
+                                      : _list(shown),
+                                ),
+                              ],
+                            );
                           },
                         );
-                      }
-                      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-                      var items = snap.data!;
-                      if (_filter.isNotEmpty) {
-                        items = items.where((e) => widget.nameOf(e).toLowerCase().contains(_filter)).toList();
-                      }
-                      if (items.isEmpty) return const Center(child: Text('Nada por aquí'));
-                      final sort = widget.sorts.isEmpty ? null : widget.sorts[_sort.clamp(0, widget.sorts.length - 1)];
-                      if (sort?.prepare != null && !identical(_preparedFor, snap.data)) {
-                        _preparedFor = snap.data;
-                        sort!.prepare!(items);
-                      }
-                      final filtering = rf != null && _minRating > 0;
-                      if (filtering && !identical(_ratingsAskedFor, snap.data)) {
-                        _ratingsAskedFor = snap.data;
-                        rf.prefetch(items);
-                      }
-                      final listenable = Listenable.merge([?widget.sortListenable, if (filtering) rf.listenable]);
-                      return ListenableBuilder(
-                        listenable: listenable,
-                        builder: (context, _) {
-                          var shown = items;
-                          if (filtering) {
-                            shown = items.where((e) => (rf.ratingOf(e) ?? -1) >= _minRating).toList();
-                          }
-                          if (sort?.compare != null) shown = [...shown]..sort(sort!.compare);
-                          final pending = filtering ? rf.pending() : 0;
-                          return Column(
-                            children: [
-                              if (filtering)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                                  child: Row(
-                                    children: [
-                                      Text(
-                                        '${shown.length} con nota IMDb ≥ ${_minRating.toStringAsFixed(1)}',
-                                        style: const TextStyle(color: Colors.white70),
-                                      ),
-                                      if (pending > 0) ...[
-                                        const SizedBox(width: 12),
-                                        const SizedBox(
-                                          width: 14,
-                                          height: 14,
-                                          child: CircularProgressIndicator(strokeWidth: 2),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'consultando $pending notas…',
-                                          style: const TextStyle(color: Colors.white54),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              Expanded(
-                                child: shown.isEmpty
-                                    ? Center(child: Text(pending > 0 ? 'Consultando notas…' : 'Nada con esa nota'))
-                                    : _list(shown),
-                              ),
-                            ],
-                          );
-                        },
-                      );
-                    },
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

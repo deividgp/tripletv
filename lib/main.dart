@@ -64,6 +64,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: app),
+        ChangeNotifierProvider.value(value: Vpn.instance),
         ChangeNotifierProvider.value(value: addons),
         ChangeNotifierProvider.value(value: ratings),
         ChangeNotifierProvider.value(value: history),
