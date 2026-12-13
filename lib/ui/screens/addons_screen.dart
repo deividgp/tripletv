@@ -70,89 +70,89 @@ class AddonsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final mgr = context.watch<AddonManager>();
     final scheme = Theme.of(context).colorScheme;
-    return SettingsBody(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-      children: [
-        Row(
-          children: [
-            const SizedBox(width: 16),
-            Expanded(child: Text('Addons', style: Theme.of(context).textTheme.headlineSmall)),
-            FilledButton.icon(
-              onPressed: () => _install(context),
-              icon: const Icon(Icons.add),
-              label: const Text('Instalar desde URL'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        for (final a in mgr.addons)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SwitchListTile(
-                      title: Text('${a.name}  ·  v${a.version}'),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            [
-                              a.builtin ? 'Integrado' : (a as StremioAddon).manifestUrl,
-                              a.description,
+    return Scaffold(
+      appBar: AppBar(title: const Text('Addons')),
+      body: SettingsBody(
+        children: [
+          const SettingsNote(
+            'Fuentes de subtítulos, notas y fichas. Las integradas necesitan su API key (botón de ajustes de cada una).',
+          ),
+          ListTile(
+            leading: const Icon(Icons.add),
+            title: const Text('Instalar desde URL'),
+            subtitle: const Text('Addons de Stremio con subtítulos (manifest.json)'),
+            onTap: () => _install(context),
+          ),
+          const SettingsSection('Instalados'),
+          for (final a in mgr.addons)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SwitchListTile(
+                        title: Text('${a.name}  ·  v${a.version}'),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
                               [
-                                if (a is SubtitleProvider) 'Subtítulos',
-                                if (a is RatingProvider) 'Valoraciones',
-                                if (a is MetadataProvider) 'Fichas',
-                                if (a is SkipProvider) 'Saltar intro',
-                              ].join(' · '),
-                            ].join('\n'),
-                          ),
-                          if (!mgr.isConfigured(a))
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.warning_amber_rounded, size: 18, color: scheme.error),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      'Falta la API key: pulsa el botón de ajustes',
-                                      style: TextStyle(color: scheme.error),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                a.builtin ? 'Integrado' : (a as StremioAddon).manifestUrl,
+                                a.description,
+                                [
+                                  if (a is SubtitleProvider) 'Subtítulos',
+                                  if (a is RatingProvider) 'Valoraciones',
+                                  if (a is MetadataProvider) 'Fichas',
+                                  if (a is SkipProvider) 'Saltar intro',
+                                ].join(' · '),
+                              ].join('\n'),
                             ),
-                        ],
+                            if (!mgr.isConfigured(a))
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.warning_amber_rounded, size: 18, color: scheme.error),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        'Falta la API key: pulsa el botón de ajustes',
+                                        style: TextStyle(color: scheme.error),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                        isThreeLine: true,
+                        value: mgr.isEnabled(a),
+                        onChanged: (v) => mgr.setEnabled(a, v),
                       ),
-                      isThreeLine: true,
-                      value: mgr.isEnabled(a),
-                      onChanged: (v) => mgr.setEnabled(a, v),
                     ),
-                  ),
-                  if (a.settingDefs.isNotEmpty)
-                    IconButton(
-                      tooltip: 'Ajustes',
-                      icon: const Icon(Icons.tune),
-                      onPressed: () => showDialog(
-                        context: context,
-                        builder: (_) => AddonSettingsDialog(addon: a),
+                    if (a.settingDefs.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Ajustes',
+                        icon: const Icon(Icons.tune),
+                        onPressed: () => showDialog(
+                          context: context,
+                          builder: (_) => AddonSettingsDialog(addon: a),
+                        ),
                       ),
-                    ),
-                  if (!a.builtin)
-                    IconButton(
-                      tooltip: 'Desinstalar',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => _uninstall(context, a),
-                    ),
-                  const SizedBox(width: 8),
-                ],
+                    if (!a.builtin)
+                      IconButton(
+                        tooltip: 'Desinstalar',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => _uninstall(context, a),
+                      ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

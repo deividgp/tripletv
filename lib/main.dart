@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'addons/addon_manager.dart';
 import 'addons/ratings_service.dart';
 import 'core/desktop_window.dart';
+import 'core/perf_log.dart';
 import 'core/vpn.dart';
 import 'state/app_state.dart';
 import 'state/catalog_index.dart';
@@ -23,6 +24,7 @@ import 'ui/widgets/brand.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  PerfLog.start();
   DesktopWindow.setTitle(kAppName);
 
   final prefs = await SharedPreferences.getInstance();

@@ -15,7 +15,6 @@ import '../catalog.dart';
 import '../widgets/brand.dart';
 import '../widgets/browse_pane.dart';
 import '../widgets/update_dialog.dart';
-import 'addons_screen.dart';
 import 'content_filter_screen.dart';
 import 'guide_screen.dart';
 import 'history_screen.dart';
@@ -24,7 +23,23 @@ import 'my_list_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 
-enum HomeTab { feed, search, live, guide, movies, series, myList, history, addons, settings }
+enum HomeTab { feed, search, live, guide, movies, series, myList, history, settings }
+
+/// The side menu, top to bottom: search first (as on Google TV), then what is
+/// used every day; configuration (addons included) lives in Ajustes.
+const _destinations = [
+  (HomeTab.search, Icons.search, 'Buscar'),
+  (HomeTab.feed, Icons.home_rounded, 'Inicio'),
+  (HomeTab.live, Icons.live_tv, 'Directo'),
+  (HomeTab.guide, Icons.view_timeline_outlined, 'Guía'),
+  (HomeTab.movies, Icons.movie, 'Películas'),
+  (HomeTab.series, Icons.video_library, 'Series'),
+  (HomeTab.myList, Icons.bookmarks, 'Mi lista'),
+  (HomeTab.history, Icons.history, 'Historial'),
+  (HomeTab.settings, Icons.settings, 'Ajustes'),
+];
+
+int _railIndex(HomeTab t) => _destinations.indexWhere((d) => d.$1 == t);
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -91,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (f.focusInDirection(TraversalDirection.left)) return KeyEventResult.handled;
       final items = _railNode.traversalDescendants.toList();
       if (items.isEmpty) return null;
-      items[_tab.index.clamp(0, items.length - 1)].requestFocus();
+      items[_railIndex(_tab).clamp(0, items.length - 1)].requestFocus();
       return KeyEventResult.handled;
     }
     if (e.logicalKey == LogicalKeyboardKey.arrowRight && inRail) {
@@ -235,22 +250,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       HomeTab.myList => const MyListScreen(),
       HomeTab.history => const HistoryScreen(),
-      HomeTab.addons => const AddonsScreen(),
       HomeTab.settings => const SettingsScreen(),
     };
-
-    const destinations = [
-      (HomeTab.feed, Icons.home_rounded, 'Inicio'),
-      (HomeTab.search, Icons.search, 'Buscar'),
-      (HomeTab.live, Icons.live_tv, 'Directo'),
-      (HomeTab.guide, Icons.view_timeline_outlined, 'Guía'),
-      (HomeTab.movies, Icons.movie, 'Películas'),
-      (HomeTab.series, Icons.video_library, 'Series'),
-      (HomeTab.myList, Icons.bookmarks, 'Mi lista'),
-      (HomeTab.history, Icons.history, 'Historial'),
-      (HomeTab.addons, Icons.extension, 'Addons'),
-      (HomeTab.settings, Icons.settings, 'Ajustes'),
-    ];
 
     return PopScope(
       canPop: false,
@@ -277,8 +278,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               focusNode: _railNode,
                               child: FocusTraversalGroup(
                                 child: NavigationRail(
-                                  selectedIndex: _tab.index,
-                                  onDestinationSelected: (i) => setState(() => _tab = destinations[i].$1),
+                                  selectedIndex: _railIndex(_tab),
+                                  onDestinationSelected: (i) => setState(() => _tab = _destinations[i].$1),
                                   labelType: NavigationRailLabelType.all,
                                   minWidth: 84,
                                   leading: const Padding(
@@ -286,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     child: TripleLogo(size: 48),
                                   ),
                                   destinations: [
-                                    for (final d in destinations)
+                                    for (final d in _destinations)
                                       NavigationRailDestination(icon: Icon(d.$2), label: Text(d.$3)),
                                   ],
                                 ),

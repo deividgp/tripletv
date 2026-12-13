@@ -12,6 +12,7 @@ import '../widgets/brand.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_kit.dart';
 import '../widgets/update_dialog.dart';
+import 'addons_screen.dart';
 import 'content_filter_screen.dart';
 import 'sync_screen.dart';
 import 'vpn_screen.dart';
@@ -125,6 +126,13 @@ class SettingsScreen extends StatelessWidget {
             final r = await _pickBackground(context, s.background);
             if (r != null) app.updateSettings(s.copyWith(background: r));
           },
+        ),
+        ListTile(
+          leading: const Icon(Icons.extension),
+          title: const Text('Addons'),
+          subtitle: const Text('Subtítulos (OpenSubtitles, SubDL…), notas de IMDb y fichas de TMDB'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddonsScreen())),
         ),
         const SettingsSection('Conexión y datos'),
         ListTile(
