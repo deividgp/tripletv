@@ -9,6 +9,7 @@ import '../xtream/models.dart';
 import '../xtream/xtream_client.dart';
 
 const kAppName = 'TripleTV';
+
 /// Must match `version:` in pubspec.yaml (checked by test/version_test.dart).
 const kAppVersion = '1.0.2';
 
@@ -212,8 +213,10 @@ class AppState extends ChangeNotifier {
 
 const kVpnModeKeys = {'off', 'auto', 'always'};
 
-const kAudioOutputs = {
-  'auto': 'Automática (como viene el stream)',
-  'stereo': 'Estéreo: mezcla 5.1/7.1 a 2.0 con la voz incluida',
-  'voice': 'Estéreo con voz realzada (+5 dB en diálogos)',
-};
+/// Audio output modes: (value, name, what it does). Ajustes and the player
+/// show the same three.
+const kAudioOutputChoices = [
+  ('auto', 'Automática', 'Como viene el stream'),
+  ('stereo', 'Estéreo', 'Mezcla 5.1/7.1 a 2.0 sin perder la voz: para equipos 2.0/2.1'),
+  ('voice', 'Estéreo con voz realzada', 'Como Estéreo, con los diálogos 5 dB más altos'),
+];

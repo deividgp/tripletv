@@ -17,7 +17,13 @@ import 'package:tripletv/core/vpn.dart';
 import 'package:tripletv/main.dart';
 import 'package:tripletv/state/app_state.dart';
 import 'package:tripletv/state/catalog_index.dart';
+import 'package:tripletv/state/channel_numbers.dart';
 import 'package:tripletv/state/content_filter.dart';
+import 'package:tripletv/state/epg_service.dart';
+import 'package:tripletv/ui/widgets/browse_pane.dart';
+import 'package:tripletv/xtream/epg.dart';
+import 'package:tripletv/xtream/models.dart';
+import 'package:tripletv/ui/screens/guide_screen.dart';
 import 'package:tripletv/ui/screens/addons_screen.dart';
 import 'package:tripletv/ui/screens/content_filter_screen.dart';
 import 'package:tripletv/ui/screens/profiles_screen.dart';
@@ -64,6 +70,7 @@ void main() {
     void Function(AppState app)? setup,
     Future<void> Function(WidgetTester t)? act,
     String bg = 'none',
+    void Function(EpgService epg)? epgSetup,
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     final p = await SharedPreferences.getInstance();
@@ -73,6 +80,8 @@ void main() {
     final addons = AddonManager(p, () => 'x');
     await t.runAsync(addons.load);
     final filter = ContentFilter(p);
+    final epg = EpgService(app);
+    epgSetup?.call(epg);
     t.view.physicalSize = const Size(1920, 1080);
     t.view.devicePixelRatio = 1.5;
     final key = GlobalKey();
@@ -83,6 +92,8 @@ void main() {
           ChangeNotifierProvider.value(value: Vpn.instance),
           ChangeNotifierProvider.value(value: addons),
           ChangeNotifierProvider.value(value: filter),
+          ChangeNotifierProvider.value(value: epg),
+          ChangeNotifierProvider.value(value: ChannelNumbers(p)),
           ChangeNotifierProvider.value(value: CatalogIndex(app, filter)),
         ],
         child: RepaintBoundary(
@@ -128,6 +139,55 @@ void main() {
 
   setUpAll(_loadFonts);
   final skip = out == null ? 'set SHOTS=<dir>' : null;
+  // A believable evening of TV for the guide.
+  const channels = [
+    ('La 1 HD', ['Telediario 2', 'El tiempo', 'La Revuelta', 'Cine: Origen', 'Noticias 24h']),
+    ('La 2', ['Documental: Planeta Tierra', 'Días de cine', 'Versión española', 'Conciertos de Radio 3']),
+    ('Antena 3 HD', ['Noticias', 'El hormiguero', 'Película: Misión imposible', 'Noticias de madrugada']),
+    ('Cuatro', ['First Dates', 'Callejeros viajeros', 'Cuarto milenio']),
+    ('Telecinco HD', ['Informativos', 'Supervivientes: conexión', 'La mirada crítica']),
+    ('laSexta', ['laSexta Noticias', 'El intermedio', 'Salvados', 'Equipo de investigación']),
+    ('Movistar Plus+', ['Cine: Dune parte dos', 'La resistencia', 'Late motiv']),
+    ('DAZN LaLiga', ['Previa', 'Real Madrid - Barcelona', 'Postpartido', 'Resumen de la jornada']),
+    ('Canal Sur Andalucía', ['Noticias', 'Andalucía directo', 'Cómetelo']),
+    ('TV3 HD', ['Telenotícies', 'Està passant', 'Polònia', 'Cinema 3']),
+  ];
+  void guideData(EpgService epg) {
+    final from = guideStart();
+    for (final (i, (_, shows)) in channels.indexed) {
+      var t = from.subtract(Duration(minutes: 20 + i * 7));
+      final list = <EpgProgram>[];
+      for (final (k, title) in shows.indexed) {
+        final len = Duration(minutes: [35, 60, 90, 45, 120][(i + k) % 5]);
+        list.add(EpgProgram(title: title, start: t, end: t.add(len), description: 'Sinopsis de $title.'));
+        t = t.add(len);
+      }
+      epg.seed(100 + i, list);
+    }
+  }
+
+  Widget guide() => BrowsePane<LiveChannel>(
+    grid: false,
+    loadCategories: () async => const [
+      Category('1', 'España'),
+      Category('2', 'Deportes'),
+      Category('3', 'Cine y series'),
+    ],
+    loadItems: (_) async => [
+      for (final (i, (name, _)) in channels.indexed)
+        LiveChannel(id: 100 + i, name: name, number: i + 1, epgChannelId: 'c$i'),
+    ],
+    nameOf: (c) => c.name,
+    header: GuideHeader(from: guideStart()),
+    itemBuilder: (context, ch, all, i) => GuideRow(channel: ch, from: guideStart(), onPlay: () {}),
+  );
+
+  testWidgets(
+    'guide',
+    (t) => shot(t, 'guide', guide(), bg: 'nebula', epgSetup: guideData),
+    skip: skip != null,
+  );
+
   void connected(AppState app) {
     app.active = app.profiles.first;
     app.userInfo = {'username': 'demo', 'exp_date': '1798675200', 'max_connections': '1'};

@@ -54,6 +54,11 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
+/// Floating cards over the video (messages, number, error, next episode):
+/// one surface and one corner radius.
+const _kChrome = Color(0xE6111216);
+const _kChromeRadius = 12.0;
+
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player _player = Player(
     configuration: const PlayerConfiguration(title: kAppName, bufferSize: 64 * 1024 * 1024),
@@ -66,6 +71,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Bottom OSD, measured to lift the subtitles above it while it is shown.
   final _osdBottomKey = GlobalKey();
+  final _retryFocus = FocusNode(debugLabel: 'player-retry');
+  bool _errorFocused = false;
   double _subLift = 0;
 
   /// Player options that must be set before the first open().
@@ -235,9 +242,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     ]);
     if (Platform.isAndroid) {
       _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
-      _subs.add(_player.stream.width.listen((w) {
-        if (w != null && w > 0) _matchFrameRate();
-      }));
+      _subs.add(
+        _player.stream.width.listen((w) {
+          if (w != null && w > 0) _matchFrameRate();
+        }),
+      );
     }
     HardwareKeyboard.instance.addHandler(_anyKey);
     _open(_index, start: widget.startAt);
@@ -267,6 +276,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _toastTimer?.cancel();
     _player.dispose();
     _rootFocus.dispose();
+    _retryFocus.dispose();
     _playFocus.dispose();
     _backFocus.dispose();
     _sliderFocus.dispose();
@@ -843,10 +853,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (box != null && box.hasSize) lift = (box.size.height - 40).clamp(0.0, double.infinity);
     }
     if ((lift - _subLift).abs() < 1) return;
-    _subLift = lift;
-    if (Platform.isAndroid) {
-      setState(() {}); // AndroidVideoSurface draws them with _subLift
-    } else {
+    // Also places the skip and next-episode cards above the controls.
+    setState(() => _subLift = lift);
+    if (!Platform.isAndroid) {
       _videoKey.currentState?.setSubtitleViewPadding(
         EdgeInsets.fromLTRB(16, 0, 16, 24 + lift),
         duration: const Duration(milliseconds: 180),
@@ -1038,6 +1047,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncSubtitleLift());
+    // The error card takes the remote once, so OK retries.
+    if (_error == null) {
+      _errorFocused = false;
+    } else if (!_errorFocused) {
+      _errorFocused = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _error != null) _retryFocus.requestFocus();
+      });
+    }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -1091,7 +1109,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     Positioned(
                       key: const ValueKey('skip'),
                       right: 40,
-                      bottom: _overlay ? 170 : 60,
+                      bottom: _overlay ? _subLift + 56 : 60,
                       child: FocusableCard(
                         focusNode: _skipFocus,
                         radius: 8,
@@ -1113,11 +1131,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   if (_numBuf.isNotEmpty)
                     Positioned(
                       key: const ValueKey('number'),
-                      top: 24,
-                      right: 24,
+                      top: _overlay ? 128 : 24,
+                      right: 32,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                        decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(10)),
+                        decoration: BoxDecoration(color: _kChrome, borderRadius: BorderRadius.circular(_kChromeRadius)),
                         child: Text(
                           _numBuf.padRight(1),
                           style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800),
@@ -1125,16 +1143,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                     ),
                   if (_nextIn != null && _index < _playlist.length - 1)
-                    Positioned(key: const ValueKey('next'), right: 40, bottom: 48, child: _nextCard()),
+                    Positioned(
+                      key: const ValueKey('next'),
+                      right: 40,
+                      bottom: _overlay ? _subLift + 56 : 48,
+                      child: _nextCard(),
+                    ),
                   if (_toast != null)
                     Positioned(
                       key: const ValueKey('toast'),
-                      top: 24,
-                      right: 24,
+                      // Below the top bar while it is shown, not on top of it.
+                      top: _overlay ? 128 : 24,
+                      right: 32,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
-                        child: Text(_toast!),
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                        decoration: BoxDecoration(color: _kChrome, borderRadius: BorderRadius.circular(_kChromeRadius)),
+                        child: Text(_toast!, style: const TextStyle(fontSize: 17)),
                       ),
                     ),
                 ],
@@ -1158,8 +1183,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Widget _nextCard() {
     final next = _playlist[_index + 1];
     return Material(
-      color: const Color(0xEE15161A),
-      borderRadius: BorderRadius.circular(12),
+      color: _kChrome,
+      borderRadius: BorderRadius.circular(_kChromeRadius),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: SizedBox(
@@ -1202,19 +1227,55 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _errorBox() => Center(
-    child: Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(12)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error, size: 40),
-          const SizedBox(height: 8),
-          Text(_error!, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: () => _open(_index), child: const Text('Reintentar')),
-        ],
+  Widget _errorBox() => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    // Live: ↑/↓ still change channel from here.
+    onKeyEvent: (node, e) {
+      if (!_item.isLive || e is! KeyDownEvent) return KeyEventResult.ignored;
+      final up = e.logicalKey == LogicalKeyboardKey.arrowUp, down = e.logicalKey == LogicalKeyboardKey.arrowDown;
+      if (!up && !down) return KeyEventResult.ignored;
+      _rootFocus.requestFocus();
+      _zap(up ? -1 : 1);
+      return KeyEventResult.handled;
+    },
+    child: Center(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 640),
+        padding: const EdgeInsets.all(28),
+        decoration: BoxDecoration(color: _kChrome, borderRadius: BorderRadius.circular(_kChromeRadius)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error, size: 40),
+            const SizedBox(height: 12),
+            Text(
+              _item.isLive ? 'No se puede ver este canal' : 'No se puede reproducir',
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton(onPressed: _exit, child: const Text('Volver')),
+                const SizedBox(width: 12),
+                // The remote lands here: OK retries.
+                FilledButton.icon(
+                  focusNode: _retryFocus,
+                  onPressed: () => _open(_index),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reintentar'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -1254,33 +1315,39 @@ class _PlayerScreenState extends State<PlayerScreen> {
               return KeyEventResult.handled;
             },
             child: Row(
-            children: [
-              _OsdButton(focusNode: _backFocus, icon: Icons.arrow_back, label: 'Volver', tooltip: 'Volver a la lista', onTap: _exit),
-              const SizedBox(width: 16),
-              if (_item.logo != null && live)
-                Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: SizedBox(width: 64, height: 40, child: NetImage(_item.logo, fit: BoxFit.contain)),
+              children: [
+                _OsdButton(
+                  focusNode: _backFocus,
+                  icon: Icons.arrow_back,
+                  label: 'Volver',
+                  tooltip: 'Volver a la lista',
+                  onTap: _exit,
                 ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _titleWithNumber(),
-                      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (live) _LiveEpg(streamId: int.tryParse(_item.id.substring(2)) ?? 0),
-                  ],
+                const SizedBox(width: 16),
+                if (_item.logo != null && live)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: SizedBox(width: 64, height: 40, child: NetImage(_item.logo, fit: BoxFit.contain)),
+                  ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _titleWithNumber(),
+                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (live) _LiveEpg(streamId: int.tryParse(_item.id.substring(2)) ?? 0),
+                    ],
+                  ),
                 ),
-              ),
-              if (live && _playlist.length > 1)
-                Text('${_index + 1}/${_playlist.length}', style: const TextStyle(color: Colors.white70)),
-            ],
-          ),
+                if (live && _playlist.length > 1)
+                  Text('${_index + 1}/${_playlist.length}', style: const TextStyle(color: Colors.white70)),
+              ],
+            ),
           ),
         ),
       ),
@@ -1307,7 +1374,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 if (!live && _dur > Duration.zero)
                   Row(
                     children: [
-                      Text(fmt(_pos)),
+                      Text(fmt(_pos), style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
                       Expanded(
                         child: _ProgressBar(
                           focusNode: _sliderFocus,
@@ -1323,7 +1390,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onSelect: _player.playOrPause,
                         ),
                       ),
-                      Text(fmt(_dur)),
+                      Text(fmt(_dur), style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
                     ],
                   ),
                 Focus(
@@ -1331,82 +1398,84 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   skipTraversal: true,
                   onKeyEvent: (node, e) => _buttonRowKeys(node, e, hasProgress: !live && _dur > Duration.zero),
                   child: Row(
-                  children: [
-                    if (_playlist.length > 1)
-                      _OsdButton(icon: Icons.skip_previous, tooltip: 'Anterior', onTap: () => _zap(-1)),
-                    if (live && _prevPlaylist != null)
+                    children: [
+                      if (_playlist.length > 1)
+                        _OsdButton(icon: Icons.skip_previous, tooltip: 'Anterior', onTap: () => _zap(-1)),
+                      if (live && _prevPlaylist != null)
+                        _OsdButton(
+                          icon: Icons.history,
+                          label: 'Canal anterior',
+                          tooltip: 'Volver al canal anterior',
+                          onTap: _previousChannel,
+                        ),
+                      if (!live) _OsdButton(icon: Icons.replay_10, tooltip: '-10 s', onTap: () => _seek(-10)),
                       _OsdButton(
-                        icon: Icons.history,
-                        label: 'Canal anterior',
-                        tooltip: 'Volver al canal anterior',
-                        onTap: _previousChannel,
+                        focusNode: _playFocus,
+                        icon: _playing ? Icons.pause : Icons.play_arrow,
+                        tooltip: _playing ? 'Pausa' : 'Reproducir',
+                        onTap: _player.playOrPause,
                       ),
-                    if (!live) _OsdButton(icon: Icons.replay_10, tooltip: '-10 s', onTap: () => _seek(-10)),
-                    _OsdButton(
-                      focusNode: _playFocus,
-                      icon: _playing ? Icons.pause : Icons.play_arrow,
-                      tooltip: _playing ? 'Pausa' : 'Reproducir',
-                      onTap: _player.playOrPause,
-                    ),
-                    if (!live) _OsdButton(icon: Icons.forward_10, tooltip: '+10 s', onTap: () => _seek(10)),
-                    if (_playlist.length > 1)
-                      _OsdButton(icon: Icons.skip_next, tooltip: 'Siguiente', onTap: () => _zap(1)),
-                    const Spacer(),
-                    _OsdButton(
-                      icon: Icons.audiotrack,
-                      label: _trackLabel(_track.audio, _realAudio.toList()),
-                      tooltip: 'Audio',
-                      onTap: () => _openPanel(_Panel.audio),
-                    ),
-                    _OsdButton(
-                      icon: Icons.subtitles,
-                      label: _track.subtitle.id == 'no' ? 'No' : _trackLabel(_track.subtitle, _realSubtitles.toList()),
-                      tooltip: 'Subtítulos',
-                      onTap: () => _openPanel(_Panel.subtitles),
-                    ),
-                    _OsdButton(
-                      icon: Icons.info_outline,
-                      tooltip: 'Información técnica del vídeo',
-                      onTap: () => _openPanel(_Panel.info),
-                    ),
-                    if (live)
-                      Builder(
-                        builder: (context) {
-                          final list = context.watch<MyList>();
-                          final fav = list.contains(ListKind.favorites, _item.id);
-                          return _OsdButton(
-                            icon: fav ? Icons.favorite : Icons.favorite_border,
-                            tooltip: fav ? 'Quitar de favoritos' : 'Añadir a favoritos',
-                            onTap: () => list.toggle(
-                              ListKind.favorites,
-                              SavedItem(
-                                _item.id,
-                                DateTime.now(),
-                                channel: LiveChannel(
-                                  id: int.parse(_item.id.substring(2)),
-                                  name: _item.title,
-                                  logo: _item.logo,
+                      if (!live) _OsdButton(icon: Icons.forward_10, tooltip: '+10 s', onTap: () => _seek(10)),
+                      if (_playlist.length > 1)
+                        _OsdButton(icon: Icons.skip_next, tooltip: 'Siguiente', onTap: () => _zap(1)),
+                      const Spacer(),
+                      _OsdButton(
+                        icon: Icons.audiotrack,
+                        label: _trackLabel(_track.audio, _realAudio.toList()),
+                        tooltip: 'Audio',
+                        onTap: () => _openPanel(_Panel.audio),
+                      ),
+                      _OsdButton(
+                        icon: Icons.subtitles,
+                        label: _track.subtitle.id == 'no'
+                            ? 'No'
+                            : _trackLabel(_track.subtitle, _realSubtitles.toList()),
+                        tooltip: 'Subtítulos',
+                        onTap: () => _openPanel(_Panel.subtitles),
+                      ),
+                      _OsdButton(
+                        icon: Icons.info_outline,
+                        tooltip: 'Información técnica del vídeo',
+                        onTap: () => _openPanel(_Panel.info),
+                      ),
+                      if (live)
+                        Builder(
+                          builder: (context) {
+                            final list = context.watch<MyList>();
+                            final fav = list.contains(ListKind.favorites, _item.id);
+                            return _OsdButton(
+                              icon: fav ? Icons.favorite : Icons.favorite_border,
+                              tooltip: fav ? 'Quitar de favoritos' : 'Añadir a favoritos',
+                              onTap: () => list.toggle(
+                                ListKind.favorites,
+                                SavedItem(
+                                  _item.id,
+                                  DateTime.now(),
+                                  channel: LiveChannel(
+                                    id: int.parse(_item.id.substring(2)),
+                                    name: _item.title,
+                                    logo: _item.logo,
+                                  ),
                                 ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
-                    if (_item.content.kind == ContentKind.episode)
-                      _OsdButton(
-                        icon: _introMarkStart == null ? Icons.flag_outlined : Icons.flag,
-                        label: _introMarkStart == null ? 'Marcar intro' : 'Fin de intro',
-                        tooltip: 'Marca dónde empieza y acaba la intro para saltarla en todos los episodios',
-                        onTap: _markIntro,
-                      ),
-                    if (Platform.isWindows || Platform.isLinux)
-                      _OsdButton(
-                        icon: _fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-                        tooltip: 'Pantalla completa',
-                        onTap: _toggleFullscreen,
-                      ),
-                  ],
-                ),
+                            );
+                          },
+                        ),
+                      if (_item.content.kind == ContentKind.episode)
+                        _OsdButton(
+                          icon: _introMarkStart == null ? Icons.flag_outlined : Icons.flag,
+                          label: _introMarkStart == null ? 'Marcar intro' : 'Fin de intro',
+                          tooltip: 'Marca dónde empieza y acaba la intro para saltarla en todos los episodios',
+                          onTap: _markIntro,
+                        ),
+                      if (Platform.isWindows || Platform.isLinux)
+                        _OsdButton(
+                          icon: _fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                          tooltip: 'Pantalla completa',
+                          onTap: _toggleFullscreen,
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -1451,19 +1520,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 },
               ),
             const Divider(),
-            ListTile(
-              leading: const Icon(Icons.speaker),
-              title: const Text('Salida'),
-              subtitle: Text(
-                '${kAudioOutputs[s.audioOutput]}'
-                '${_channels != null ? '\nPista actual: $_channels canales' : ''}',
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                _channels != null ? 'Salida · la pista actual tiene $_channels canales' : 'Salida',
+                style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600),
               ),
-              onTap: () {
-                final keys = kAudioOutputs.keys.toList();
-                final next = keys[(keys.indexOf(s.audioOutput) + 1) % keys.length];
-                _updateAudioSettings(s.copyWith(audioOutput: next));
-              },
             ),
+            for (final (v, l, d) in kAudioOutputChoices)
+              _TrackTile(
+                selected: s.audioOutput == v,
+                title: l,
+                subtitle: d,
+                onTap: () => _updateAudioSettings(s.copyWith(audioOutput: v)),
+              ),
             SwitchListTile(
               secondary: const Icon(Icons.nightlight_round),
               title: const Text('Modo noche'),
@@ -1601,7 +1671,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
         );
       case _Panel.info:
         title = 'Información técnica';
-        body = _VideoInfo(player: _player, displayHz: _displayHz, display: _display, matchEnabled: _settings.matchFrameRate);
+        body = _VideoInfo(
+          player: _player,
+          displayHz: _displayHz,
+          display: _display,
+          matchEnabled: _settings.matchFrameRate,
+        );
       case _Panel.none:
         return const SizedBox.shrink();
     }
@@ -1976,10 +2051,7 @@ class _ProgressBarState extends State<_ProgressBar> {
                     Positioned(
                       left: knobX < playedX ? knobX : playedX,
                       width: (knobX - playedX).abs(),
-                      child: Container(
-                        height: barH,
-                        color: Colors.white.withValues(alpha: 0.55),
-                      ),
+                      child: Container(height: barH, color: Colors.white.withValues(alpha: 0.55)),
                     ),
                   Positioned(
                     left: knobX - knob / 2,
@@ -2011,7 +2083,10 @@ class _ProgressBarState extends State<_ProgressBar> {
                             Text(_fmt(target), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                             Text(
                               '${diff!.isNegative ? '−' : '+'}${_fmt(diff.abs())}',
-                              style: TextStyle(fontSize: 14, color: diff.isNegative ? Colors.orangeAccent : Colors.lightGreenAccent),
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: diff.isNegative ? Colors.orangeAccent : Colors.lightGreenAccent,
+                              ),
                             ),
                           ],
                         ),
@@ -2091,10 +2166,11 @@ class _VideoInfoState extends State<_VideoInfo> {
         hz = await widget.display.invokeMethod<double>('refreshRate');
       } catch (_) {}
     }
-    if (mounted) setState(() {
-      _p = m;
-      _screenHz = hz;
-    });
+    if (mounted)
+      setState(() {
+        _p = m;
+        _screenHz = hz;
+      });
   }
 
   String _num(String k, int digits) {
@@ -2106,14 +2182,22 @@ class _VideoInfoState extends State<_VideoInfo> {
   Widget build(BuildContext context) {
     final br = double.tryParse(_p['video-bitrate'] ?? '');
     final hw = _p['hwdec-current'] ?? '';
-    final fps = snapFrameRate(double.tryParse(_p['container-fps'] ?? '') ?? 0) ?? snapFrameRate(double.tryParse(_p['estimated-vf-fps'] ?? '') ?? 0);
+    final fps =
+        snapFrameRate(double.tryParse(_p['container-fps'] ?? '') ?? 0) ??
+        snapFrameRate(double.tryParse(_p['estimated-vf-fps'] ?? '') ?? 0);
     final rows = <(String, String)>[
       ('Vídeo', '${_p['video-codec'] ?? '—'}'),
-      ('Resolución', '${_p['video-params/w'] ?? '?'}×${_p['video-params/h'] ?? '?'} · ${_p['video-params/pixelformat'] ?? ''}'),
+      (
+        'Resolución',
+        '${_p['video-params/w'] ?? '?'}×${_p['video-params/h'] ?? '?'} · ${_p['video-params/pixelformat'] ?? ''}',
+      ),
       ('Fotogramas/s', '${_num('container-fps', 3)} (medidos ${_num('estimated-vf-fps', 2)})'),
       if (_screenHz != null) ('Pantalla', '${_screenHz!.toStringAsFixed(3)} Hz'),
       ('Decodificación', hw.isEmpty || hw == 'no' ? 'Software (CPU)' : 'Hardware ($hw)'),
-      ('Fotogramas perdidos', '${_p['frame-drop-count'] ?? '0'} en pantalla · ${_p['decoder-frame-drop-count'] ?? '0'} al decodificar'),
+      (
+        'Fotogramas perdidos',
+        '${_p['frame-drop-count'] ?? '0'} en pantalla · ${_p['decoder-frame-drop-count'] ?? '0'} al decodificar',
+      ),
       ('Fuera de tiempo', _p['mistimed-frame-count'] ?? '—'),
       if (br != null) ('Bitrate', '${(br / 1e6).toStringAsFixed(1)} Mb/s'),
       ('Audio', '${_p['audio-codec-name'] ?? '—'} · ${_p['audio-params/channel-count'] ?? '?'} canales'),
@@ -2124,7 +2208,8 @@ class _VideoInfoState extends State<_VideoInfo> {
     if (fps != null && _screenHz != null) {
       final ratio = _screenHz! / fps;
       if ((ratio - ratio.round()).abs() > 0.02) {
-        hint = 'La pantalla (${_screenHz!.toStringAsFixed(2)} Hz) no es múltiplo de los ${fps.toStringAsFixed(2)} fps '
+        hint =
+            'La pantalla (${_screenHz!.toStringAsFixed(2)} Hz) no es múltiplo de los ${fps.toStringAsFixed(2)} fps '
             'del vídeo: el movimiento irá a saltitos. '
             '${widget.matchEnabled ? 'La tele no ofrece un modo que encaje.' : 'Activa "Ajustar la frecuencia de la pantalla" en Ajustes.'}';
       }
@@ -2137,7 +2222,10 @@ class _VideoInfoState extends State<_VideoInfo> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 170, child: Text(k, style: const TextStyle(color: Colors.white60))),
+                SizedBox(
+                  width: 170,
+                  child: Text(k, style: const TextStyle(color: Colors.white60)),
+                ),
                 Expanded(child: Text(v)),
               ],
             ),

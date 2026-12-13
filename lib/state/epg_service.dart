@@ -68,7 +68,14 @@ class EpgService extends ChangeNotifier {
     return e.programs.where((p) => p.end.isAfter(from) && p.start.isBefore(to)).toList();
   }
 
-  bool isLoading(int streamId) => _queued.contains('$streamId|true') || _queued.contains('$streamId|false');
+  /// Fills the cache with a known listing (screenshots, tests).
+  @visibleForTesting
+  void seed(int streamId, List<EpgProgram> programs) {
+    _cache[streamId] = _Entry(programs, DateTime.now(), true);
+    notifyListeners();
+  }
+
+    bool isLoading(int streamId) => _queued.contains('$streamId|true') || _queued.contains('$streamId|false');
 
   void _enqueue(int id, {required bool full}) {
     if (app.client == null) return;

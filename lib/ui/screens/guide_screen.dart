@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../state/channel_numbers.dart';
 import '../../state/epg_service.dart';
 import '../../xtream/epg.dart';
 import '../../xtream/models.dart';
+import '../catalog.dart' show channelMenu;
 import '../widgets/focusable.dart';
 
 const _channelWidth = 230.0;
-const _rowHeight = 64.0;
+const _rowHeight = 70.0;
 const guideSpan = Duration(hours: 4);
 
 /// Start of the guide window: half an hour before now, on a :00/:30 mark.
@@ -28,7 +32,7 @@ class GuideHeader extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
     child: SizedBox(
-      height: 28,
+      height: 32,
       child: Row(
         children: [
           const SizedBox(width: _channelWidth + 8),
@@ -45,14 +49,14 @@ class GuideHeader extends StatelessWidget {
                         left: c.maxWidth * m / total,
                         child: Text(
                           _hm(from.add(Duration(minutes: m))),
-                          style: const TextStyle(color: Colors.white60),
+                          style: const TextStyle(color: Colors.white70, fontSize: 15),
                         ),
                       ),
                     if (now >= 0 && now <= total)
                       Positioned(
                         left: c.maxWidth * now / total - 1,
-                        top: 20,
-                        child: Container(width: 3, height: 8, color: Theme.of(context).colorScheme.primary),
+                        top: 22,
+                        child: Container(width: 2, height: 10, color: Theme.of(context).colorScheme.primary),
                       ),
                   ],
                 );
@@ -65,7 +69,49 @@ class GuideHeader extends StatelessWidget {
   );
 }
 
-/// One channel of the guide: name, then its programmes laid out in time.
+/// A thin "now" line over the programmes; it moves by itself every minute
+/// (only this widget repaints, not the row).
+class _NowMarker extends StatefulWidget {
+  final DateTime from;
+  final double width;
+  const _NowMarker({required this.from, required this.width});
+
+  @override
+  State<_NowMarker> createState() => _NowMarkerState();
+}
+
+class _NowMarkerState extends State<_NowMarker> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final at = DateTime.now().difference(widget.from).inSeconds / guideSpan.inSeconds;
+    if (at < 0 || at > 1) return const SizedBox.shrink();
+    return Positioned(
+      left: widget.width * at - 1,
+      top: 0,
+      bottom: 0,
+      width: 2,
+      // Over the cells but faint: it marks the time without hiding the titles.
+      child: IgnorePointer(child: ColoredBox(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5))),
+    );
+  }
+}
+
+/// One channel of the guide: number, logo and name, then its programmes laid
+/// out in time, with the current one highlighted and its progress shown.
 class GuideRow extends StatelessWidget {
   final LiveChannel channel;
   final DateTime from;
@@ -75,6 +121,7 @@ class GuideRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final epg = context.watch<EpgService>();
+    final myNumber = context.watch<ChannelNumbers>().numberOf(channel);
     final to = from.add(guideSpan);
     // Channels without a guide id never have programmes: do not ask.
     final programs = channel.epgChannelId == null ? const <EpgProgram>[] : epg.range(channel.id, from, to);
@@ -83,100 +130,140 @@ class GuideRow extends StatelessWidget {
 
     return SizedBox(
       height: _rowHeight,
-      child: Row(
-        children: [
-          SizedBox(
-            width: _channelWidth,
-            child: FocusableCard(
-              focusScale: 1.0,
-              radius: 6,
-              onTap: onPlay,
-              child: Row(
-                children: [
-                  const SizedBox(width: 8),
-                  SizedBox(width: 56, height: 36, child: NetImage(channel.logo, fit: BoxFit.contain, cacheWidth: 112)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      channel.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: _channelWidth,
+              child: FocusableCard(
+                focusScale: 1.0,
+                radius: 6,
+                onTap: onPlay,
+                onLongPress: () => channelMenu(context, channel, onPlay),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 40,
+                      child: Text(
+                        '${myNumber ?? channel.number ?? ''}',
+                        textAlign: TextAlign.center,
+                        style: myNumber != null
+                            ? TextStyle(color: scheme.primary, fontSize: 15, fontWeight: FontWeight.w800)
+                            : const TextStyle(color: Colors.white54, fontSize: 14),
+                      ),
                     ),
-                  ),
-                ],
+                    SizedBox(width: 48, height: 32, child: NetImage(channel.logo, fit: BoxFit.contain, cacheWidth: 96)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        channel.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 15, height: 1.2),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, c) {
-                if (programs == null) {
-                  return const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Cargando guía…', style: TextStyle(color: Colors.white38)),
-                  );
-                }
-                if (programs.isEmpty) {
-                  return const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Sin guía', style: TextStyle(color: Colors.white38)),
-                  );
-                }
-                final total = guideSpan.inSeconds;
-                return Stack(
-                  children: [
-                    for (final p in programs)
-                      () {
-                        final s = p.start.isBefore(from) ? from : p.start;
-                        final e = p.end.isAfter(to) ? to : p.end;
-                        final left = c.maxWidth * s.difference(from).inSeconds / total;
-                        final width = c.maxWidth * e.difference(s).inSeconds / total - 3;
-                        if (width < 6) return const SizedBox.shrink();
-                        final isNow = p.isOnAt(now);
-                        final past = p.end.isBefore(now);
-                        return Positioned(
-                          left: left,
-                          top: 0,
-                          bottom: 0,
-                          width: width,
-                          child: FocusableCard(
-                            focusScale: 1.0,
-                            radius: 6,
-                            onTap: isNow ? onPlay : () => showProgramInfo(context, channel, p, onPlay),
-                            child: Container(
-                              color: isNow ? scheme.primary.withValues(alpha: 0.22) : null,
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              child: Opacity(
-                                opacity: past ? 0.5 : 1,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(width: 8),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  if (programs == null || programs.isEmpty) {
+                    return Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text(
+                          programs == null ? 'Cargando guía…' : 'Sin guía para este canal',
+                          style: const TextStyle(color: Colors.white38, fontSize: 14),
+                        ),
+                      ),
+                    );
+                  }
+                  final total = guideSpan.inSeconds;
+                  return Stack(
+                    children: [
+                      for (final p in programs)
+                        () {
+                          final s = p.start.isBefore(from) ? from : p.start;
+                          final e = p.end.isAfter(to) ? to : p.end;
+                          final left = c.maxWidth * s.difference(from).inSeconds / total;
+                          final width = c.maxWidth * e.difference(s).inSeconds / total - 3;
+                          if (width < 6) return const SizedBox.shrink();
+                          final isNow = p.isOnAt(now);
+                          final past = p.end.isBefore(now);
+                          // Too narrow to read: a plain block (OK still shows its info).
+                          final label = width >= 56;
+                          return Positioned(
+                            left: left,
+                            top: 0,
+                            bottom: 0,
+                            width: width,
+                            child: FocusableCard(
+                              focusScale: 1.0,
+                              radius: 6,
+                              onTap: isNow ? onPlay : () => showProgramInfo(context, channel, p, onPlay),
+                              child: Container(
+                                color: isNow ? scheme.primary.withValues(alpha: 0.2) : null,
+                                padding: EdgeInsets.symmetric(horizontal: label ? 10 : 0),
+                                child: Stack(
                                   children: [
-                                    Text(
-                                      p.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 15),
-                                    ),
-                                    if (width > 90)
-                                      Text(
-                                        '${_hm(p.start)}–${_hm(p.end)}',
-                                        style: const TextStyle(fontSize: 12, color: Colors.white60),
+                                    if (label)
+                                      Opacity(
+                                        opacity: past ? 0.5 : 1,
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              p.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: isNow ? FontWeight.w600 : FontWeight.w500,
+                                              ),
+                                            ),
+                                            if (width > 96)
+                                              Text(
+                                                '${_hm(p.start)}–${_hm(p.end)}',
+                                                maxLines: 1,
+                                                style: const TextStyle(fontSize: 13, color: Colors.white60),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    if (isNow)
+                                      Positioned(
+                                        left: label ? -10 : 0,
+                                        right: label ? -10 : 0,
+                                        bottom: 0,
+                                        height: 3,
+                                        child: LinearProgressIndicator(
+                                          value: p.progressAt(now),
+                                          backgroundColor: Colors.transparent,
+                                          color: scheme.primary,
+                                        ),
                                       ),
                                   ],
                                 ),
                               ),
                             ),
-                          ),
-                        );
-                      }(),
-                  ],
-                );
-              },
+                          );
+                        }(),
+                      _NowMarker(from: from, width: c.maxWidth),
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

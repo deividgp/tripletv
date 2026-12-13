@@ -19,11 +19,7 @@ import 'vpn_screen.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  static const _audioChoices = [
-    Choice('auto', 'Automática', 'Como viene el stream'),
-    Choice('stereo', 'Estéreo', 'Mezcla 5.1/7.1 a 2.0 sin perder la voz: para equipos 2.0/2.1'),
-    Choice('voice', 'Estéreo con voz realzada', 'Como Estéreo, con los diálogos 5 dB más altos'),
-  ];
+  static final _audioChoices = [for (final (v, l, d) in kAudioOutputChoices) Choice(v, l, d)];
   static const _liveChoices = [
     Choice('ts', 'MPEG-TS (.ts)', 'El habitual; arranca antes'),
     Choice('m3u8', 'HLS (.m3u8)', 'Prueba este si los canales se cortan o no cargan'),
