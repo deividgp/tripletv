@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/vpn.dart';
 import '../../state/app_state.dart';
 import '../../xtream/models.dart';
+import '../widgets/settings_kit.dart';
 
 /// Ajustes → VPN: the WireGuard tunnel for when the connection fails.
 class VpnScreen extends StatefulWidget {
@@ -152,10 +153,7 @@ class _VpnScreenState extends State<VpnScreen> {
   }
 
   Future<void> _importFile() => _run(() async {
-    final files = await FilePicker.pickFiles(
-      dialogTitle: 'Elige la configuración de WireGuard',
-      type: FileType.any,
-    );
+    final files = await FilePicker.pickFiles(dialogTitle: 'Elige la configuración de WireGuard', type: FileType.any);
     final path = files.firstOrNull?.path;
     if (path == null) return null;
     final name = path.split(RegExp(r'[\\/]')).last.replaceFirst(RegExp(r'\.conf$', caseSensitive: false), '');
@@ -210,61 +208,79 @@ class _VpnScreenState extends State<VpnScreen> {
     });
   }
 
+  static const _modeChoices = [
+    Choice('off', 'Desactivada', 'Solo se usa si la activas a mano'),
+    Choice('auto', 'Automática', 'Se activa sola si la lista o un canal no cargan, y te avisa'),
+    Choice('always', 'Siempre', 'Todo el tráfico de la app va por la VPN desde que se abre'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final s = app.settings;
     final desktop = Platform.isWindows || Platform.isLinux;
     final theme = Theme.of(context);
-    final dim = theme.textTheme.bodyMedium?.copyWith(color: Colors.white70);
+    final scheme = theme.colorScheme;
     final cur = vpn.current;
     return Scaffold(
       appBar: AppBar(title: const Text('VPN (WireGuard)')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+      body: SettingsBody(
         children: [
-          Text(
+          const SettingsNote(
             'Si tu operador bloquea el servidor de la lista, TripleTV puede ir por un túnel WireGuard. '
             'Solo pasa por la VPN el tráfico de la app; el resto del aparato sigue igual.',
-            style: dim,
           ),
-          const SizedBox(height: 16),
           if (_supported == false)
-            const ListTile(
-              leading: Icon(Icons.error_outline),
-              title: Text('Esta versión no incluye el túnel'),
-              subtitle: Text('Instala una versión publicada desde GitHub.'),
-            ),
-          ListTile(
-            leading: Icon(vpn.active ? Icons.vpn_lock : Icons.vpn_key_off_outlined),
-            title: Text(vpn.active ? 'Conectada por ${vpn.configName}' : 'Sin usar ahora'),
-            subtitle: vpn.lastError != null && !vpn.active ? Text('Último error: ${vpn.lastError}') : null,
-          ),
-          if (vpn.configured) ...[
             ListTile(
-              leading: Icon(vpn.active ? Icons.link_off : Icons.power_settings_new),
-              title: Text(vpn.active ? 'Desactivar ahora' : 'Activar ahora'),
-              subtitle: Text(
-                vpn.active
-                    ? 'Vuelve a la conexión normal hasta que haga falta otra vez'
-                    : 'Hasta que cierres la app, aunque el modo sea otro',
-              ),
-              enabled: !_busy,
-              onTap: () => _run(() async {
-                if (vpn.active) {
-                  await vpn.stop();
-                  return 'VPN desactivada';
-                }
-                return await vpn.start() ? 'Conectada por ${vpn.configName}' : 'No conecta: ${vpn.lastError}';
-              }),
+              leading: Icon(Icons.error_outline, color: scheme.error),
+              title: const Text('Esta versión no incluye el túnel'),
+              subtitle: const Text('Instala una versión publicada desde GitHub.'),
             ),
+          const SettingsSection('Estado'),
+          ListTile(
+            leading: Icon(
+              vpn.active ? Icons.vpn_lock : Icons.vpn_key_off_outlined,
+              color: vpn.active ? scheme.primary : null,
+            ),
+            title: Text(
+              vpn.active
+                  ? 'Conectada por ${vpn.configName}'
+                  : vpn.configured
+                  ? 'Sin usar ahora'
+                  : 'Sin configurar',
+            ),
+            subtitle: vpn.lastError != null && !vpn.active
+                ? Text('Último error: ${vpn.lastError}', style: TextStyle(color: scheme.error))
+                : null,
+            trailing: vpn.configured
+                ? FilledButton.tonalIcon(
+                    onPressed: _busy
+                        ? null
+                        : () => _run(() async {
+                            if (vpn.active) {
+                              await vpn.stop();
+                              return 'VPN desactivada hasta que haga falta otra vez';
+                            }
+                            return await vpn.start()
+                                ? 'Conectada por ${vpn.configName} hasta que cierres la app'
+                                : 'No conecta: ${vpn.lastError}';
+                          }),
+                    icon: Icon(vpn.active ? Icons.link_off : Icons.power_settings_new),
+                    label: Text(vpn.active ? 'Desactivar' : 'Activar ahora'),
+                  )
+                : null,
+          ),
+          if (_busy) const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 8), child: LinearProgressIndicator()),
+          if (_message != null) SettingsNote(_message!),
+          if (vpn.configured) ...[
+            const SettingsSection('Funcionamiento'),
             ListTile(
               leading: const Icon(Icons.tune),
               title: const Text('Cuándo usarla'),
-              subtitle: Text(kVpnModes[s.vpnMode] ?? s.vpnMode),
-              onTap: () {
-                final keys = kVpnModes.keys.toList();
-                app.updateSettings(s.copyWith(vpnMode: keys[(keys.indexOf(s.vpnMode) + 1) % keys.length]));
+              subtitle: Text(_modeChoices.firstWhere((c) => c.value == s.vpnMode).label),
+              onTap: () async {
+                final r = await showChoiceDialog(context, 'Cuándo usar la VPN', _modeChoices, s.vpnMode);
+                if (r != null) app.updateSettings(s.copyWith(vpnMode: r));
               },
             ),
             SwitchListTile(
@@ -275,21 +291,18 @@ class _VpnScreenState extends State<VpnScreen> {
               onChanged: (v) => vpn.setRotate(v),
             ),
           ],
-          if (_busy) const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
-          if (_message != null) Padding(padding: const EdgeInsets.all(16), child: Text(_message!)),
-          const Divider(height: 32),
-          Text('Tus VPN', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text('Pulsa una para usarla.', style: dim),
-          const SizedBox(height: 8),
-          if (!vpn.configured) ListTile(title: Text('Ninguna todavía: añade una abajo.', style: dim)),
+          const SettingsSection('Tus VPN'),
+          if (!vpn.configured)
+            const SettingsNote('Ninguna todavía: añade una abajo.')
+          else
+            const SettingsNote('Pulsa una para usarla.'),
           for (final c in vpn.configs)
             ListTile(
               leading: Icon(
                 c.id == cur?.id ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                color: c.id == cur?.id ? theme.colorScheme.primary : null,
+                color: c.id == cur?.id ? scheme.primary : null,
               ),
-              title: Text(c.name),
+              title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: c.id == cur?.id ? Text(vpn.active ? 'En uso, conectada' : 'La que se usará') : null,
               enabled: !_busy,
               onTap: () => _run(() async {
@@ -297,7 +310,7 @@ class _VpnScreenState extends State<VpnScreen> {
                 return vpn.active ? 'Conectada por ${c.name}' : '${c.name} será la que se use';
               }),
               trailing: IconButton(
-                tooltip: 'Borrar',
+                tooltip: 'Borrar ${c.name}',
                 icon: const Icon(Icons.delete_outline),
                 onPressed: _busy ? null : () => _remove(c),
               ),
@@ -319,8 +332,7 @@ class _VpnScreenState extends State<VpnScreen> {
                 onTap: () => _run(_testAll),
               ),
           ],
-          const Divider(height: 32),
-          Text('Añadir', style: theme.textTheme.titleMedium),
+          const SettingsSection('Añadir'),
           ListTile(
             leading: const Icon(Icons.cloud_outlined),
             title: const Text('Cloudflare WARP'),
@@ -341,20 +353,18 @@ class _VpnScreenState extends State<VpnScreen> {
             ListTile(
               leading: const Icon(Icons.content_paste),
               title: const Text('Pegar configuración'),
+              subtitle: const Text('El texto de un archivo .conf'),
               enabled: !_busy,
               onTap: _paste,
             ),
-          const Divider(height: 32),
-          Text('Proton VPN gratis', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(
+          const SettingsSection('Proton VPN gratis'),
+          const SettingsNote(
             '1. Entra en account.protonvpn.com con tu cuenta gratuita.\n'
             '2. Descargas → Configuraciones de WireGuard: plataforma "Router" o "GNU/Linux", '
             'elige un servidor gratuito y descarga el archivo .conf. Puedes bajar varios '
             '(países distintos) e importarlos todos.\n'
             '3. Impórtalos aquí. En la tele es más fácil hacerlo en el PC y pasarlos con '
             'Ajustes → Copia y sincronización: viajan con el código, cifrados.',
-            style: dim,
           ),
         ],
       ),

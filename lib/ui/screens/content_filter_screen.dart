@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../state/app_state.dart';
 import '../../state/content_filter.dart';
 import '../../xtream/models.dart';
+import '../widgets/settings_kit.dart';
 import '../widgets/tv_text_field.dart';
 
 /// Settings for hiding content: writing systems, country prefixes, patterns,
@@ -66,14 +67,12 @@ class _ContentFilterScreenState extends State<ContentFilterScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Filtros de contenido')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+      body: SettingsBody(
         children: [
-          const Text(
+          const SettingsNote(
             'Lo que ocultes aquí desaparece de categorías, listas y búsquedas de esta lista Xtream. '
             'Tus favoritos y tu historial no se tocan.',
           ),
-          const SizedBox(height: 8),
           SwitchListTile(
             title: const Text('Aplicar también a canales y títulos'),
             subtitle: const Text('Si no, solo se filtran los nombres de las categorías'),
@@ -108,7 +107,7 @@ class _ContentFilterScreenState extends State<ContentFilterScreen> {
             style: TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 8),
-          if (_error != null) Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+          if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           if (_prefixes != null && _prefixes!.isEmpty) const Text('No se han detectado prefijos de país.'),
           if (_prefixes != null && _prefixes!.isNotEmpty) ...[
             Wrap(
@@ -188,7 +187,7 @@ class _ContentFilterScreenState extends State<ContentFilterScreen> {
               visualDensity: VisualDensity.compact,
               leading: Icon(
                 compilePattern(p) == null ? Icons.error_outline : Icons.block,
-                color: compilePattern(p) == null ? Colors.redAccent : null,
+                color: compilePattern(p) == null ? Theme.of(context).colorScheme.error : null,
               ),
               title: Text(p, style: const TextStyle(fontFamily: 'monospace')),
               subtitle: compilePattern(p) == null ? const Text('Expresión no válida') : null,
@@ -261,10 +260,7 @@ class _ContentFilterScreenState extends State<ContentFilterScreen> {
     if (r != null) filter.update(filter.config.copyWith(prefixes: all.where((p) => !r.contains(p)).toSet()));
   }
 
-  Widget _section(BuildContext context, String title) => Padding(
-    padding: const EdgeInsets.only(top: 28, bottom: 8),
-    child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-  );
+  Widget _section(BuildContext context, String title) => SettingsSection(title);
 }
 
 /// Dialog to hide/show categories of one catalogue by hand.

@@ -4,10 +4,25 @@ import 'package:provider/provider.dart';
 import '../../addons/addon.dart';
 import '../../addons/addon_manager.dart';
 import '../../addons/remote/stremio_addon.dart';
+import '../widgets/settings_kit.dart';
 import '../widgets/tv_text_field.dart';
 
 class AddonsScreen extends StatelessWidget {
   const AddonsScreen({super.key});
+
+  Future<void> _uninstall(BuildContext context, Addon a) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('¿Desinstalar ${a.name}?'),
+        actions: [
+          TextButton(autofocus: true, onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Desinstalar')),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) context.read<AddonManager>().uninstall(a);
+  }
 
   Future<void> _install(BuildContext context) async {
     final ctrl = TextEditingController();
@@ -54,11 +69,13 @@ class AddonsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mgr = context.watch<AddonManager>();
-    return ListView(
-      padding: const EdgeInsets.all(24),
+    final scheme = Theme.of(context).colorScheme;
+    return SettingsBody(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
       children: [
         Row(
           children: [
+            const SizedBox(width: 16),
             Expanded(child: Text('Addons', style: Theme.of(context).textTheme.headlineSmall)),
             FilledButton.icon(
               onPressed: () => _install(context),
@@ -77,18 +94,38 @@ class AddonsScreen extends StatelessWidget {
                   Expanded(
                     child: SwitchListTile(
                       title: Text('${a.name}  ·  v${a.version}'),
-                      subtitle: Text(
-                        [
-                          a.builtin ? 'Integrado' : (a as StremioAddon).manifestUrl,
-                          a.description,
-                          [
-                            if (a is SubtitleProvider) 'Subtítulos',
-                            if (a is RatingProvider) 'Valoraciones',
-                            if (a is MetadataProvider) 'Fichas',
-                            if (a is SkipProvider) 'Saltar intro',
-                          ].join(' · '),
-                          if (!mgr.isConfigured(a)) '⚠ Falta la API key: pulsa el botón de ajustes',
-                        ].join('\n'),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            [
+                              a.builtin ? 'Integrado' : (a as StremioAddon).manifestUrl,
+                              a.description,
+                              [
+                                if (a is SubtitleProvider) 'Subtítulos',
+                                if (a is RatingProvider) 'Valoraciones',
+                                if (a is MetadataProvider) 'Fichas',
+                                if (a is SkipProvider) 'Saltar intro',
+                              ].join(' · '),
+                            ].join('\n'),
+                          ),
+                          if (!mgr.isConfigured(a))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.warning_amber_rounded, size: 18, color: scheme.error),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Falta la API key: pulsa el botón de ajustes',
+                                      style: TextStyle(color: scheme.error),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
                       isThreeLine: true,
                       value: mgr.isEnabled(a),
@@ -108,7 +145,7 @@ class AddonsScreen extends StatelessWidget {
                     IconButton(
                       tooltip: 'Desinstalar',
                       icon: const Icon(Icons.delete_outline),
-                      onPressed: () => mgr.uninstall(a),
+                      onPressed: () => _uninstall(context, a),
                     ),
                   const SizedBox(width: 8),
                 ],

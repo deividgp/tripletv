@@ -1209,7 +1209,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
+          Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error, size: 40),
           const SizedBox(height: 8),
           Text(_error!, textAlign: TextAlign.center),
           const SizedBox(height: 12),

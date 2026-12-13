@@ -161,7 +161,7 @@ class _SubtitleSearchPanelState extends State<SubtitleSearchPanel> {
                   subtitle: Text(
                     [
                       r.addonName,
-                      if (r.hashMatch) '✓ coincide con el archivo',
+                      if (r.hashMatch) 'sincronizado con este archivo',
                       if (r.downloads != null) '${r.downloads} descargas',
                       if (r.hearingImpaired) 'SDH',
                     ].join(' · '),

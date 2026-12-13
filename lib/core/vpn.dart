@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// VPN modes (AppSettings.vpnMode).
 const kVpnModes = {
   'off': 'Desactivada',
-  'auto': 'Automática: solo si falla la conexión',
+  'auto': 'Automática',
   'always': 'Siempre',
 };
 

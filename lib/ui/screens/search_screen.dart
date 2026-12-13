@@ -133,7 +133,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           const SizedBox(height: 12),
           if (_loading) const LinearProgressIndicator(),
-          if (_error != null) Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+          if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           Expanded(
             child: empty
                 ? Center(

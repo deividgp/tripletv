@@ -12,6 +12,7 @@ import '../../state/channel_numbers.dart';
 import '../../state/content_filter.dart';
 import '../../state/my_list.dart';
 import '../../state/watch_history.dart';
+import '../widgets/settings_kit.dart';
 import '../widgets/tv_text_field.dart';
 
 /// Move settings, lists, history, filters and addon keys between devices.
@@ -144,126 +145,126 @@ class _SyncScreenState extends State<SyncScreen> {
     final code = _code;
     return Scaffold(
       appBar: AppBar(title: const Text('Copia y sincronización')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+      body: SettingsBody(
         children: [
-          const Text(
-            'Pasa tus listas Xtream, ajustes, historial, "Mi lista", filtros y claves de addons a otro aparato. '
-            'Sin cuentas: con un código de un solo uso o con un archivo.',
+          const SettingsNote(
+            'Pasa tus listas Xtream, ajustes, VPN, historial, "Mi lista", filtros y claves de addons a otro '
+            'aparato. Sin cuentas: con un código de un solo uso o con un archivo.',
           ),
-          if (_busy) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
+          if (_busy) const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: LinearProgressIndicator()),
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-          const SizedBox(height: 24),
-          Text('Con código', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Text(
+          const SettingsSection('Con código'),
+          const SettingsNote(
             'Va cifrado (AES-256) con una clave que sale del propio código: el servidor intermedio (ntfy.sh, público y '
             'gratuito) no puede leerlo. El código caduca a las 3 horas.',
-            style: TextStyle(color: Colors.white70),
           ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 24,
-            runSpacing: 24,
-            children: [
-              SizedBox(
-                width: 420,
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('1. En este aparato', style: TextStyle(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          autofocus: true,
-                          onPressed: _busy ? null : _send,
-                          icon: const Icon(Icons.upload),
-                          label: const Text('Enviar a otro aparato'),
-                        ),
-                        if (code != null) ...[
-                          const SizedBox(height: 16),
-                          SelectableText(
-                            code,
-                            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, letterSpacing: 4),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                SizedBox(
+                  width: 448,
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('1. En este aparato', style: TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            autofocus: true,
+                            onPressed: _busy ? null : _send,
+                            icon: const Icon(Icons.upload),
+                            label: const Text('Enviar a otro aparato'),
                           ),
-                          Text(
-                            'Válido hasta las ${_codeExpires!.hour}:${_codeExpires!.minute.toString().padLeft(2, '0')}',
-                            style: const TextStyle(color: Colors.white60),
+                          if (code != null) ...[
+                            const SizedBox(height: 16),
+                            SelectableText(
+                              code,
+                              style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, letterSpacing: 4),
+                            ),
+                            Text(
+                              'Válido hasta las ${_codeExpires!.hour}:${_codeExpires!.minute.toString().padLeft(2, '0')}',
+                              style: const TextStyle(color: Colors.white60),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+                              icon: const Icon(Icons.copy, size: 18),
+                              label: const Text('Copiar'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 448,
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('2. En el otro aparato', style: TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 12),
+                          TvTextField(
+                            controller: _codeInput,
+                            textCapitalization: TextCapitalization.characters,
+                            style: const TextStyle(fontSize: 24, letterSpacing: 3),
+                            decoration: const InputDecoration(
+                              labelText: 'Código',
+                              hintText: 'XXXX-XXXX-XX',
+                              border: OutlineInputBorder(),
+                            ),
+                            onSubmitted: (_) => _receive(),
                           ),
-                          TextButton.icon(
-                            onPressed: () => Clipboard.setData(ClipboardData(text: code)),
-                            icon: const Icon(Icons.copy, size: 18),
-                            label: const Text('Copiar'),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: _busy ? null : _receive,
+                            icon: const Icon(Icons.download),
+                            label: const Text('Recibir'),
                           ),
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              SizedBox(
-                width: 420,
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('2. En el otro aparato', style: TextStyle(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 12),
-                        TvTextField(
-                          controller: _codeInput,
-                          textCapitalization: TextCapitalization.characters,
-                          style: const TextStyle(fontSize: 24, letterSpacing: 3),
-                          decoration: const InputDecoration(
-                            labelText: 'Código',
-                            hintText: 'XXXX-XXXX-XX',
-                            border: OutlineInputBorder(),
-                          ),
-                          onSubmitted: (_) => _receive(),
-                        ),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: _busy ? null : _receive,
-                          icon: const Icon(Icons.download),
-                          label: const Text('Recibir'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 32),
-          Text('Con archivo', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Text(
+          const SettingsSection('Con archivo'),
+          const SettingsNote(
             'El archivo NO va cifrado (lleva tus contraseñas): guárdalo en un sitio tuyo. Si lo dejas en una carpeta '
             'de OneDrive o Google Drive, te sirve también de copia de seguridad.',
-            style: TextStyle(color: Colors.white70),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _export,
-                icon: const Icon(Icons.save_alt),
-                label: const Text('Exportar a archivo'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _import,
-                icon: const Icon(Icons.file_open),
-                label: const Text('Importar archivo'),
-              ),
-            ],
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _export,
+                  icon: const Icon(Icons.save_alt),
+                  label: const Text('Exportar a archivo'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _import,
+                  icon: const Icon(Icons.file_open),
+                  label: const Text('Importar archivo'),
+                ),
+              ],
+            ),
           ),
         ],
       ),

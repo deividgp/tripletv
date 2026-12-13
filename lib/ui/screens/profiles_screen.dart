@@ -47,6 +47,21 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (p != null) _connect(p);
   }
 
+  Future<void> _delete(XtreamProfile p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('¿Borrar la lista ${p.name}?'),
+        content: const Text('Se olvidan su servidor y sus datos de acceso en este aparato.'),
+        actions: [
+          TextButton(autofocus: true, onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Borrar')),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await context.read<AppState>().deleteProfile(p);
+  }
+
   void _openVpn() => Navigator.push(context, MaterialPageRoute(builder: (_) => const VpnScreen()));
 
   @override
@@ -109,7 +124,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(app.error ?? 'Error', style: const TextStyle(color: Colors.redAccent)),
+                      Text(app.error ?? 'Error', style: TextStyle(color: Theme.of(context).colorScheme.error)),
                       // A list blocked where you are may still work through the VPN.
                       if (!vpn.active && vpn.configured && _tried != null)
                         FilledButton.icon(
@@ -182,7 +197,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                                     IconButton(
                                       tooltip: 'Borrar',
                                       icon: const Icon(Icons.delete_outline),
-                                      onPressed: () => app.deleteProfile(p),
+                                      onPressed: () => _delete(p),
                                     ),
                                   ],
                                 ),
@@ -278,7 +293,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
         ],
       ),

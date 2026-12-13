@@ -9,6 +9,7 @@ import '../../state/app_state.dart';
 import '../../state/catalog_index.dart';
 import '../../core/updater.dart' show kRepoUrl;
 import '../widgets/brand.dart';
+import '../widgets/settings_kit.dart';
 import '../widgets/update_dialog.dart';
 import 'content_filter_screen.dart';
 import 'sync_screen.dart';
@@ -17,17 +18,45 @@ import 'vpn_screen.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  static const _audioChoices = [
+    Choice('auto', 'Automática', 'Como viene el stream'),
+    Choice('stereo', 'Estéreo', 'Mezcla 5.1/7.1 a 2.0 sin perder la voz: para equipos 2.0/2.1'),
+    Choice('voice', 'Estéreo con voz realzada', 'Como Estéreo, con los diálogos 5 dB más altos'),
+  ];
+  static const _liveChoices = [
+    Choice('ts', 'MPEG-TS (.ts)', 'El habitual; arranca antes'),
+    Choice('m3u8', 'HLS (.m3u8)', 'Prueba este si los canales se cortan o no cargan'),
+  ];
+
+  static String _date(int unixSeconds) {
+    final d = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000).toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.day)}/${two(d.month)}/${d.year}';
+  }
+
+  static String _label<T>(List<Choice<T>> choices, T v) =>
+      choices.where((c) => c.value == v).firstOrNull?.label ?? '$v';
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    final vpn = context.watch<Vpn>();
     final s = app.settings;
-    final exp = app.userInfo?['exp_date'];
-    final expDate = int.tryParse('$exp');
-    return ListView(
-      padding: const EdgeInsets.all(24),
+    final info = app.userInfo;
+    final expDate = int.tryParse('${info?['exp_date']}');
+    final account = [
+      if (info?['username'] != null) 'Usuario: ${info!['username']}',
+      if (expDate != null) 'Caduca el ${_date(expDate)}',
+      if (info?['max_connections'] != null) 'Conexiones: ${info!['max_connections']}',
+    ].join(' · ');
+    return SettingsBody(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
       children: [
-        Text('Ajustes', style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text('Ajustes', style: Theme.of(context).textTheme.headlineSmall),
+        ),
+        const SettingsSection('Audio y subtítulos'),
         ListTile(
           leading: const Icon(Icons.record_voice_over),
           title: const Text('Idiomas de audio preferidos'),
@@ -49,14 +78,10 @@ class SettingsScreen extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.speaker),
           title: const Text('Salida de audio'),
-          subtitle: Text(
-            '${kAudioOutputs[s.audioOutput]}\n'
-            'Con equipos 2.0/2.1, usa Estéreo si en las pistas 5.1 no se oye la voz',
-          ),
-          isThreeLine: true,
-          onTap: () {
-            final keys = kAudioOutputs.keys.toList();
-            app.updateSettings(s.copyWith(audioOutput: keys[(keys.indexOf(s.audioOutput) + 1) % keys.length]));
+          subtitle: Text(_label(_audioChoices, s.audioOutput)),
+          onTap: () async {
+            final r = await showChoiceDialog(context, 'Salida de audio', _audioChoices, s.audioOutput);
+            if (r != null) app.updateSettings(s.copyWith(audioOutput: r));
           },
         ),
         SwitchListTile(
@@ -66,6 +91,7 @@ class SettingsScreen extends StatelessWidget {
           value: s.nightMode,
           onChanged: (v) => app.updateSettings(s.copyWith(nightMode: v)),
         ),
+        const SettingsSection('Reproducción'),
         if (Platform.isAndroid)
           SwitchListTile(
             secondary: const Icon(Icons.slow_motion_video),
@@ -78,47 +104,44 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (v) => app.updateSettings(s.copyWith(matchFrameRate: v)),
           ),
         ListTile(
-          leading: const Icon(Icons.wallpaper),
-          title: const Text('Fondo'),
-          subtitle: Text(s.background == 'none' ? 'Liso' : spaceStyle(s.background).name),
+          leading: const Icon(Icons.stream),
+          title: const Text('Formato de los canales en directo'),
+          subtitle: Text(_label(_liveChoices, s.liveFormat)),
           onTap: () async {
-            final r = await showDialog<String>(
-              context: context,
-              builder: (context) => SimpleDialog(
-                title: const Text('Fondo'),
-                children: [
-                  for (final st in [...kSpaceStyles.map((e) => (e.id, e.name)), ('none', 'Liso')])
-                    SimpleDialogOption(
-                      onPressed: () => Navigator.pop(context, st.$1),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 96,
-                            height: 54,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: SpaceBackground(styleId: st.$1),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Text(st.$2),
-                          if (st.$1 == s.background)
-                            const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.check)),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            );
-            if (r != null) app.updateSettings(s.copyWith(background: r));
+            final r = await showChoiceDialog(context, 'Formato de los canales en directo', _liveChoices, s.liveFormat);
+            if (r != null) app.updateSettings(s.copyWith(liveFormat: r));
           },
         ),
+        const SettingsSection('Contenido y aspecto'),
         ListTile(
           leading: const Icon(Icons.filter_alt),
           title: const Text('Filtros de contenido'),
           subtitle: const Text('Ocultar países, alfabetos, categorías o lo que coincida con un patrón'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ContentFilterScreen())),
+        ),
+        ListTile(
+          leading: const Icon(Icons.wallpaper),
+          title: const Text('Fondo'),
+          subtitle: Text(s.background == 'none' ? 'Liso' : spaceStyle(s.background).name),
+          onTap: () async {
+            final r = await _pickBackground(context, s.background);
+            if (r != null) app.updateSettings(s.copyWith(background: r));
+          },
+        ),
+        const SettingsSection('Conexión y datos'),
+        ListTile(
+          leading: Icon(vpn.active ? Icons.vpn_lock : Icons.vpn_key_outlined),
+          title: const Text('VPN (WireGuard)'),
+          subtitle: Text(
+            !vpn.configured
+                ? 'Para cuando el operador bloquea la lista: Cloudflare WARP, Proton VPN…'
+                : vpn.active
+                ? 'Conectada por ${vpn.configName}'
+                : '${kVpnModes[s.vpnMode]} · ${vpn.configName ?? ''}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VpnScreen())),
         ),
         ListTile(
           leading: const Icon(Icons.sync),
@@ -128,39 +151,9 @@ class SettingsScreen extends StatelessWidget {
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncScreen())),
         ),
         ListTile(
-          leading: const Icon(Icons.vpn_lock),
-          title: const Text('VPN (WireGuard)'),
-          subtitle: Text(
-            Vpn.instance.configured
-                ? '${kVpnModes[s.vpnMode]} · ${Vpn.instance.configName ?? ''}'
-                : 'Para cuando el operador bloquea o corta la lista: Cloudflare WARP, Proton VPN…',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VpnScreen())),
-        ),
-        ListTile(
-          leading: const Icon(Icons.stream),
-          title: const Text('Formato de los canales en directo'),
-          subtitle: Text(s.liveFormat == 'ts' ? 'MPEG-TS (.ts)' : 'HLS (.m3u8)'),
-          onTap: () => app.updateSettings(s.copyWith(liveFormat: s.liveFormat == 'ts' ? 'm3u8' : 'ts')),
-        ),
-        const Divider(height: 32),
-        ListTile(
-          leading: const Icon(Icons.account_circle),
-          title: Text('Lista: ${app.active?.name ?? '-'}'),
-          subtitle: Text(
-            [
-              if (app.userInfo?['username'] != null) 'Usuario: ${app.userInfo!['username']}',
-              if (expDate != null)
-                'Caduca: ${DateTime.fromMillisecondsSinceEpoch(expDate * 1000).toLocal().toString().split(' ').first}',
-              if (app.userInfo?['max_connections'] != null) 'Conexiones: ${app.userInfo!['max_connections']}',
-            ].join(' · '),
-          ),
-        ),
-        ListTile(
           leading: const Icon(Icons.refresh),
           title: const Text('Recargar listas'),
-          subtitle: const Text('Las listas se guardan 12 h en el aparato; esto las vuelve a descargar ya'),
+          subtitle: const Text('Se guardan 12 h en el aparato; esto las vuelve a descargar ya'),
           onTap: () async {
             final index = context.read<CatalogIndex>();
             final messenger = ScaffoldMessenger.of(context);
@@ -169,8 +162,11 @@ class SettingsScreen extends StatelessWidget {
             messenger.showSnackBar(const SnackBar(content: Text('Listas borradas: se descargarán de nuevo')));
           },
         ),
+        SettingsSection('Lista: ${app.active?.name ?? '-'}'),
+        if (account.isNotEmpty)
+          ListTile(leading: const Icon(Icons.account_circle), title: const Text('Tu cuenta'), subtitle: Text(account)),
         ListTile(leading: const Icon(Icons.logout), title: const Text('Cambiar de lista'), onTap: app.disconnect),
-        const Divider(height: 32),
+        const SettingsSection('Acerca de'),
         ListTile(
           leading: const Icon(Icons.system_update),
           title: const Text('$kAppName $kAppVersion'),
@@ -180,6 +176,32 @@ class SettingsScreen extends StatelessWidget {
       ],
     );
   }
+
+  Future<String?> _pickBackground(BuildContext context, String current) => showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Fondo'),
+      contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
+      children: [
+        for (final st in [...kSpaceStyles.map((e) => (e.id, e.name)), ('none', 'Liso')])
+          ListTile(
+            autofocus: st.$1 == current,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            leading: SizedBox(
+              width: 96,
+              height: 54,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SpaceBackground(styleId: st.$1),
+              ),
+            ),
+            title: Text(st.$2),
+            trailing: st.$1 == current ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary) : null,
+            onTap: () => Navigator.pop(context, st.$1),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Multi-select of languages; the order of selection is the priority.

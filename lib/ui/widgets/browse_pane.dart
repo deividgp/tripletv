@@ -695,9 +695,13 @@ class RatingBadge extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 6 * scale, vertical: 2 * scale),
       decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4 * scale)),
-      child: Text(
-        '★ ${p.toStringAsFixed(1)}',
-        style: TextStyle(fontSize: 13 * scale, color: Colors.white70),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.star_rounded, size: 14 * scale, color: Colors.white70),
+          SizedBox(width: 2 * scale),
+          Text(p.toStringAsFixed(1), style: TextStyle(fontSize: 13 * scale, color: Colors.white70)),
+        ],
       ),
     );
   }
