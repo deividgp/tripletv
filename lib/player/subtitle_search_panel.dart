@@ -166,7 +166,7 @@ class _SubtitleSearchPanelState extends State<SubtitleSearchPanel> {
                       if (r.hearingImpaired) 'SDH',
                     ].join(' · '),
                   ),
-                  onTap: _downloading == null ? () => _pick(r) : null,
+                  onTap: () => _downloading == null ? _pick(r) : null,
                 );
               },
             ),

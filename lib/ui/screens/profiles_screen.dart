@@ -26,6 +26,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   bool _vpnStarting = false;
 
   void _connect(XtreamProfile p) {
+    // Ignored while connecting; the card is not disabled so it keeps the focus.
+    if (context.read<AppState>().status == ConnectionStatus.connecting || _vpnStarting) return;
     _tried = p;
     context.read<AppState>().connect(p);
   }
@@ -159,7 +161,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                         height: 140,
                         child: FocusableCard(
                           autofocus: i == 0,
-                          onTap: connecting ? null : () => _connect(p),
+                          onTap: () => _connect(p),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
                             child: Column(

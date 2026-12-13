@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -25,6 +27,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   PerfLog.start();
+  // A TV is driven by the remote: always show where the focus is. Flutter's
+  // automatic mode stays in "touch" on Android, which hides the focus of list
+  // rows (ListTile, switches, checkboxes): only buttons showed it.
+  if (Platform.isAndroid) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   DesktopWindow.setTitle(kAppName);
 
   final prefs = await SharedPreferences.getInstance();
@@ -124,10 +130,12 @@ ThemeData buildTheme(ColorScheme scheme) {
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, surfaceTintColor: Colors.transparent),
     navigationRailTheme: NavigationRailThemeData(backgroundColor: Colors.black.withValues(alpha: 0.28)),
     // Lists 2-3 px bigger than Material's defaults, dense ones included.
-    listTileTheme: const ListTileThemeData(
-      titleTextStyle: TextStyle(fontFamily: 'Manrope', fontSize: 19, fontWeight: FontWeight.w500),
-      subtitleTextStyle: TextStyle(fontFamily: 'Manrope', fontSize: 15, color: Colors.white70),
-      leadingAndTrailingTextStyle: TextStyle(fontFamily: 'Manrope', fontSize: 15, color: Colors.white70),
+    listTileTheme: ListTileThemeData(
+      // The focus band of rows, rounded like the cards and buttons.
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      titleTextStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 19, fontWeight: FontWeight.w500),
+      subtitleTextStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 15, color: Colors.white70),
+      leadingAndTrailingTextStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 15, color: Colors.white70),
     ),
     // A focus you can see from the sofa: white ring + light overlay on every
     // kind of button (Material's default focus is a barely visible tint).

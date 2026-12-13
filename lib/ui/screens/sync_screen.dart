@@ -34,6 +34,7 @@ class _SyncScreenState extends State<SyncScreen> {
       CodeTransfer(context.read<AddonManager>().http, context.read<AppState>().settings.userAgent);
 
   Future<void> _run(Future<void> Function() task) async {
+    if (_busy) return; // a second press while working (buttons keep the focus)
     setState(() {
       _busy = true;
       _error = null;
@@ -181,7 +182,7 @@ class _SyncScreenState extends State<SyncScreen> {
                           const SizedBox(height: 12),
                           FilledButton.icon(
                             autofocus: true,
-                            onPressed: _busy ? null : _send,
+                            onPressed: _send,
                             icon: const Icon(Icons.upload),
                             label: const Text('Enviar a otro aparato'),
                           ),
@@ -229,7 +230,7 @@ class _SyncScreenState extends State<SyncScreen> {
                           ),
                           const SizedBox(height: 12),
                           FilledButton.icon(
-                            onPressed: _busy ? null : _receive,
+                            onPressed: _receive,
                             icon: const Icon(Icons.download),
                             label: const Text('Recibir'),
                           ),
@@ -254,12 +255,12 @@ class _SyncScreenState extends State<SyncScreen> {
               runSpacing: 12,
               children: [
                 OutlinedButton.icon(
-                  onPressed: _busy ? null : _export,
+                  onPressed: _export,
                   icon: const Icon(Icons.save_alt),
                   label: const Text('Exportar a archivo'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: _busy ? null : _import,
+                  onPressed: _import,
                   icon: const Icon(Icons.file_open),
                   label: const Text('Importar archivo'),
                 ),

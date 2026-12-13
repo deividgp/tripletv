@@ -33,12 +33,11 @@ Future<void> checkForUpdatesNow(BuildContext context) async {
   }
 }
 
-Future<void> showUpdateDialog(BuildContext context, UpdateInfo u, {bool automatic = false}) =>
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _UpdateDialog(info: u, automatic: automatic),
-    );
+Future<void> showUpdateDialog(BuildContext context, UpdateInfo u, {bool automatic = false}) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => _UpdateDialog(info: u, automatic: automatic),
+);
 
 class _UpdateDialog extends StatefulWidget {
   final UpdateInfo info;
@@ -79,7 +78,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       if (r == 'permission') {
         setState(() {
           _busy = false;
-          _status = 'Permite a TripleTV "instalar aplicaciones desconocidas" en la pantalla que se ha abierto '
+          _status =
+              'Permite a TripleTV "instalar aplicaciones desconocidas" en la pantalla que se ha abierto '
               'y vuelve a pulsar Actualizar.';
         });
       } else {
@@ -115,14 +115,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                 child: SingleChildScrollView(child: Text(u.notes)),
               ),
             ],
-            if (_status != null) ...[
-              const SizedBox(height: 16),
-              Text(_status!),
-            ],
-            if (_busy) ...[
-              const SizedBox(height: 8),
-              LinearProgressIndicator(value: _progress),
-            ],
+            if (_status != null) ...[const SizedBox(height: 16), Text(_status!)],
+            if (_busy) ...[const SizedBox(height: 8), LinearProgressIndicator(value: _progress)],
           ],
         ),
       ),
@@ -137,10 +131,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                   },
             child: const Text('Omitir esta versión'),
           ),
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Más tarde')),
+        TextButton(onPressed: () => _busy ? null : Navigator.pop(context), child: const Text('Más tarde')),
         FilledButton(
           autofocus: true,
-          onPressed: _busy ? null : _update,
+          onPressed: () => _busy ? null : _update(),
           child: Text(u.assetUrl == null ? 'Ver en GitHub' : 'Actualizar'),
         ),
       ],

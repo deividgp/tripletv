@@ -41,6 +41,12 @@ import (
 	"golang.zx2c4.com/wireguard/tun/netstack"
 )
 
+// plainBind hides the concrete *conn.StdNetBind from wireguard-go, which then
+// skips its Linux "sticky sockets" route listener: that binds a NETLINK_ROUTE
+// socket, which Android 11+ forbids to apps ("up: permission denied"). A
+// user-space tunnel behind a local proxy has no use for it.
+type plainBind struct{ conn.Bind }
+
 type peer struct {
 	publicKey, presharedKey, endpoint string
 	allowedIPs                        []string
@@ -340,7 +346,7 @@ func main() {
 	if *verbose {
 		level = device.LogLevelVerbose
 	}
-	dev := device.NewDevice(tun, conn.NewDefaultBind(), device.NewLogger(level, "wg: "))
+	dev := device.NewDevice(tun, plainBind{conn.NewDefaultBind()}, device.NewLogger(level, "wg: "))
 	if err := dev.IpcSet(uapi); err != nil {
 		fail("config: %v", err)
 	}

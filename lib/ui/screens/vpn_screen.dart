@@ -43,7 +43,11 @@ class _VpnScreenState extends State<VpnScreen> {
     if (mounted) setState(() {});
   }
 
+  /// Runs one action at a time. Controls are not disabled meanwhile (a
+  /// disabled control loses the remote's focus, which then jumped to the
+  /// back arrow): a second press is simply ignored.
   Future<void> _run(Future<String?> Function() job) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -263,17 +267,15 @@ class _VpnScreenState extends State<VpnScreen> {
                 : null,
             trailing: vpn.configured
                 ? FilledButton.tonalIcon(
-                    onPressed: _busy
-                        ? null
-                        : () => _run(() async {
-                            if (vpn.active) {
-                              await vpn.stop();
-                              return 'VPN desactivada hasta que haga falta otra vez';
-                            }
-                            return await vpn.start()
-                                ? 'Conectada por ${vpn.configName} hasta que cierres la app'
-                                : 'No conecta: ${vpn.lastError}';
-                          }),
+                    onPressed: () => _run(() async {
+                      if (vpn.active) {
+                        await vpn.stop();
+                        return 'VPN desactivada hasta que haga falta otra vez';
+                      }
+                      return await vpn.start()
+                          ? 'Conectada por ${vpn.configName} hasta que cierres la app'
+                          : 'No conecta: ${vpn.lastError}';
+                    }),
                     icon: Icon(vpn.active ? Icons.link_off : Icons.power_settings_new),
                     label: Text(vpn.active ? 'Desactivar' : 'Activar ahora'),
                   )
@@ -313,7 +315,6 @@ class _VpnScreenState extends State<VpnScreen> {
               ),
               title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: c.id == cur?.id ? Text(vpn.active ? 'En uso, conectada' : 'La que se usará') : null,
-              enabled: !_busy,
               onTap: () => _run(() async {
                 await vpn.select(c.id);
                 return vpn.active ? 'Conectada por ${c.name}' : '${c.name} será la que se use';
@@ -321,7 +322,7 @@ class _VpnScreenState extends State<VpnScreen> {
               trailing: IconButton(
                 tooltip: 'Borrar ${c.name}',
                 icon: const Icon(Icons.delete_outline),
-                onPressed: _busy ? null : () => _remove(c),
+                onPressed: () => _remove(c),
               ),
             ),
           if (vpn.configured) ...[
@@ -329,7 +330,6 @@ class _VpnScreenState extends State<VpnScreen> {
               leading: const Icon(Icons.network_check),
               title: const Text('Probar la seleccionada'),
               subtitle: const Text('Si conecta, por dónde sale y si la lista responde'),
-              enabled: !_busy,
               onTap: () => _run(_test),
             ),
             if (vpn.configs.length > 1)
@@ -337,7 +337,6 @@ class _VpnScreenState extends State<VpnScreen> {
                 leading: const Icon(Icons.checklist),
                 title: const Text('Probar todas'),
                 subtitle: const Text('Para saber cuál deja ver tu lista'),
-                enabled: !_busy,
                 onTap: () => _run(_testAll),
               ),
           ],
@@ -348,14 +347,12 @@ class _VpnScreenState extends State<VpnScreen> {
             subtitle: const Text(
               'Gratis, sin cuenta y sin límite de datos. Sale por tu mismo país; algunas listas lo bloquean.',
             ),
-            enabled: !_busy,
             onTap: _warp,
           ),
           ListTile(
             leading: const Icon(Icons.file_open_outlined),
             title: const Text('Importar archivo .conf'),
             subtitle: const Text('De Proton VPN gratis o de cualquier proveedor WireGuard'),
-            enabled: !_busy,
             onTap: _importFile,
           ),
           if (desktop)
@@ -363,7 +360,6 @@ class _VpnScreenState extends State<VpnScreen> {
               leading: const Icon(Icons.content_paste),
               title: const Text('Pegar configuración'),
               subtitle: const Text('El texto de un archivo .conf'),
-              enabled: !_busy,
               onTap: _paste,
             ),
           const SettingsSection('Proton VPN gratis'),

@@ -243,6 +243,22 @@ void main() {
     skip: skip != null,
   );
   testWidgets(
+    'focus-row',
+    (t) => shot(
+      t,
+      'focus_row',
+      const VpnScreen(),
+      bg: 'nebula',
+      act: (t) async {
+        FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        final el = t.element(find.text('Cloudflare WARP'));
+        Focus.of(el).requestFocus();
+        await t.pump(const Duration(milliseconds: 300));
+      },
+    ),
+    skip: skip != null,
+  );
+  testWidgets(
     'settings-choice',
     (t) => shot(
       t,
