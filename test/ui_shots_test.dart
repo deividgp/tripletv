@@ -52,7 +52,11 @@ Future<void> _loadFonts() async {
     ..addFont(
       Future.value(
         ByteData.sublistView(
-          File('$flutterRoot/bin/cache/artifacts/material_fonts/materialicons-regular.otf').readAsBytesSync(),
+          Directory('$flutterRoot/bin/cache/artifacts/material_fonts')
+              .listSync()
+              .whereType<File>()
+              .firstWhere((f) => f.path.toLowerCase().endsWith('materialicons-regular.otf'))
+              .readAsBytesSync(),
         ),
       ),
     );
@@ -137,7 +141,10 @@ void main() {
     {'id': 'b', 'name': 'Cloudflare WARP', 'text': _wg},
   ]);
 
-  setUpAll(_loadFonts);
+  // Only when taking screenshots (CI has no SHOTS and may lack the files).
+  setUpAll(() async {
+    if (out != null) await _loadFonts();
+  });
   final skip = out == null ? 'set SHOTS=<dir>' : null;
   // A believable evening of TV for the guide.
   const channels = [
