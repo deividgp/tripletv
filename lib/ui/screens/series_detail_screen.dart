@@ -235,10 +235,18 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                             ),
                           ),
                         ),
-                        IconButton(
-                          tooltip: watched ? 'Marcar como no visto' : 'Marcar como visto',
-                          icon: Icon(watched ? Icons.remove_done : Icons.done, size: 20),
-                          onPressed: () => history.markWatched(p, !watched),
+                        // Mouse only: on the remote it is in the long-press menu. A
+                        // focus stop per row, and a ✓ that read as "already seen".
+                        ExcludeFocus(
+                          child: IconButton(
+                            tooltip: watched ? 'Marcar como no visto' : 'Marcar como visto',
+                            icon: Icon(
+                              watched ? Icons.remove_done : Icons.check_circle_outline,
+                              size: 20,
+                              color: Colors.white38,
+                            ),
+                            onPressed: () => history.markWatched(p, !watched),
+                          ),
                         ),
                       ],
                     ),

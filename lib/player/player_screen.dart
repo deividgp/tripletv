@@ -219,7 +219,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() => _dur = d);
         if (d > Duration.zero && !_segmentsLoaded) _loadSegments();
       }),
-      _player.stream.error.listen((e) {
+      _player.stream.error.listen((raw) {
+        final e = _withoutCredentials(raw);
         if (_handleAudioFilterError(e)) return;
         if (_item.isLive && _retryLive(e)) return;
         if (!_item.isLive && _tryVpn()) return;
@@ -480,6 +481,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Automatic VPN mode brings the tunnel up and reopens the stream through
   /// it; with the tunnel already up, the next saved VPN is tried (rotation).
   /// False when it does not apply.
+  /// mpv errors quote the stream URL, which carries the username and password
+  /// (/live/user/pass/123.ts): they are shown on screen, so those go.
+  String _withoutCredentials(String text) {
+    final p = context.read<AppState>().client?.profile;
+    var t = text;
+    for (final secret in [p?.password, p?.username]) {
+      if (secret != null && secret.length >= 3) t = t.replaceAll(secret, '…');
+    }
+    return t.replaceAll(RegExp(r'\?[^\s]*password=[^\s&]*'), '');
+  }
+
   /// [url] on the list's current address: the playlist was built before the
   /// client may have moved to an alternative one (see XtreamClient.findRoute).
   String _rebased(String url) {

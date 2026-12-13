@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'tv_actions.dart';
 
@@ -59,6 +60,7 @@ class _FocusableCardState extends State<FocusableCard> {
           onFocusChange: (f) {
             setState(() => _focused = f);
             widget.onFocusChange?.call(f);
+            if (f) WidgetsBinding.instance.addPostFrameCallback((_) => revealWithMargin(context));
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
@@ -71,6 +73,43 @@ class _FocusableCardState extends State<FocusableCard> {
         ),
       ),
     );
+  }
+}
+
+/// Scrolls the enclosing scrollables (a carousel, then the page) so [context]
+/// is fully visible with [margin] around it. Flutter's focus traversal only
+/// scrolls until the item touches the edge: with the focus zoom and border
+/// the card ended up cut off at the side of the screen.
+void revealWithMargin(BuildContext context, {double margin = 32}) {
+  if (!context.mounted) return;
+  final ro = context.findRenderObject();
+  if (ro == null || !ro.attached) return;
+  var ctx = context;
+  RenderObject anchor = ro; // finds the viewport of the current level
+  for (var depth = 0; depth < 2; depth++) {
+    final state = Scrollable.maybeOf(ctx);
+    if (state == null) return;
+    final pos = state.position;
+    final viewport = RenderAbstractViewport.maybeOf(anchor);
+    if (viewport == null) return;
+    final lead = viewport.getOffsetToReveal(ro, 0).offset; // item at the start
+    final trail = viewport.getOffsetToReveal(ro, 1).offset; // item at the end
+    double? target;
+    if (pos.pixels > lead - margin) {
+      target = lead - margin;
+    } else if (pos.pixels < trail + margin) {
+      target = trail + margin;
+    }
+    if (target != null) {
+      target = target.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+      if ((target - pos.pixels).abs() > 1) {
+        pos.animateTo(target, duration: const Duration(milliseconds: 160), curve: Curves.easeOutCubic);
+      }
+    }
+    ctx = state.context;
+    final next = ctx.findRenderObject();
+    if (next == null) return;
+    anchor = next;
   }
 }
 

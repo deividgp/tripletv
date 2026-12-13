@@ -127,7 +127,15 @@ ThemeData buildTheme(ColorScheme scheme) {
     colorScheme: scheme,
     fontFamily: 'Manrope',
     scaffoldBackgroundColor: Colors.transparent,
-    appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, surfaceTintColor: Colors.transparent),
+    // Transparent over the background, but solid once content scrolls under
+    // it (titles were drawn on top of the rows).
+    appBarTheme: AppBarTheme(
+      backgroundColor: WidgetStateColor.resolveWith(
+        (s) => s.contains(WidgetState.scrolledUnder) ? const Color(0xF00C0D14) : Colors.transparent,
+      ),
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+    ),
     navigationRailTheme: NavigationRailThemeData(backgroundColor: Colors.black.withValues(alpha: 0.28)),
     // Lists 2-3 px bigger than Material's defaults, dense ones included.
     listTileTheme: ListTileThemeData(

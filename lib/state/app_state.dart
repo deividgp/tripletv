@@ -205,7 +205,8 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       c.dispose();
       status = ConnectionStatus.error;
-      error = e.toString();
+      // Never the raw exception: it can carry the URL with the password.
+      error = e is XtreamException ? e.message : describeNetworkError(e);
       notifyListeners();
       return false;
     }

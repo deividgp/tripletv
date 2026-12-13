@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/lan_receive.dart';
 import '../../core/vpn.dart';
 import '../../state/app_state.dart';
 import '../../xtream/models.dart';
@@ -199,6 +200,71 @@ class _VpnScreenState extends State<VpnScreen> {
     await _run(() => _save(text, 'Pegada a mano'));
   }
 
+  /// A TV has no file picker: the .conf comes from a phone or PC browser on
+  /// the same network (see LanReceive).
+  Future<void> _fromLan() async {
+    final LanReceive server;
+    try {
+      server = await LanReceive.start(
+        title: 'VPN WireGuard',
+        hint: 'Elige el archivo .conf (Proton VPN u otro proveedor) o pega su contenido.',
+      );
+    } catch (e) {
+      setState(() => _message = 'No se pudo abrir la página: $e');
+      return;
+    }
+    final ips = await LanReceive.localAddresses();
+    if (!mounted) {
+      await server.close();
+      return;
+    }
+    final urls = [for (final ip in ips) 'http://$ip:${server.port}/${server.code}/'];
+    var open = true;
+    server.received.then((r) {
+      if (open && mounted) Navigator.of(context).pop(r);
+    });
+    final r = await showDialog<({String name, String text})>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Desde el móvil o el PC'),
+        content: SizedBox(
+          width: 620,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Con el móvil o el PC en la misma red que la tele, abre en el navegador:'),
+              const SizedBox(height: 16),
+              if (urls.isEmpty) const Text('No se encuentra la red local de este aparato.'),
+              for (final u in urls)
+                SelectableText(
+                  u,
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              const SizedBox(height: 16),
+              const Text(
+                'Allí eliges el archivo .conf o pegas su contenido y pulsas "Enviar a la tele". '
+                'Esta ventana se cierra sola al recibirlo.',
+                style: TextStyle(color: Colors.white70),
+              ),
+              const SizedBox(height: 16),
+              const LinearProgressIndicator(),
+            ],
+          ),
+        ),
+        actions: [TextButton(autofocus: true, onPressed: () => Navigator.pop(context), child: const Text('Cancelar'))],
+      ),
+    );
+    open = false;
+    await server.close();
+    if (r == null || !mounted) return;
+    await _run(() => _save(r.text, r.name.isEmpty ? 'Recibida' : r.name));
+  }
+
   Future<void> _warp() => _run(() async => _save(await Vpn.registerWarp(), 'Cloudflare WARP'));
 
   Future<void> _remove(VpnConfig c) async {
@@ -350,11 +416,19 @@ class _VpnScreenState extends State<VpnScreen> {
             onTap: _warp,
           ),
           ListTile(
-            leading: const Icon(Icons.file_open_outlined),
-            title: const Text('Importar archivo .conf'),
-            subtitle: const Text('De Proton VPN gratis o de cualquier proveedor WireGuard'),
-            onTap: _importFile,
+            leading: const Icon(Icons.phonelink),
+            title: const Text('Desde el móvil o el PC'),
+            subtitle: const Text('El .conf de Proton u otro proveedor, por la red de casa: la forma cómoda en la tele'),
+            onTap: _fromLan,
           ),
+          // Android TV has no file picker ("no app can do this").
+          if (!Platform.isAndroid)
+            ListTile(
+              leading: const Icon(Icons.file_open_outlined),
+              title: const Text('Importar archivo .conf'),
+              subtitle: const Text('De Proton VPN gratis o de cualquier proveedor WireGuard'),
+              onTap: _importFile,
+            ),
           if (desktop)
             ListTile(
               leading: const Icon(Icons.content_paste),

@@ -110,6 +110,22 @@ flutter build apk --split-per-abi
 flutter test
 ```
 
+### Probar como en la tele, sin la tele
+
+Un emulador de Android TV (1080p, misma densidad que la Shield) sirve para revisar navegación con
+el mando, foco y diseño. La imagen x86_64 más cercana es Android TV 16
+(`system-images;android-36;android-tv;x86_64`, con el emulador actualizado).
+
+```bash
+emulator -avd TripleTV_TV                       # el AVD: tv_1080p, android-tv x86_64
+flutter build apk --split-per-abi --target-platform android-x64 [--dart-define=PERF=true]
+adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-x86_64-release.apk
+source tool/tv.sh; k DPAD_DOWN DPAD_CENTER; shot inicio   # mando y capturas
+```
+
+Con `--dart-define=PERF=true` la app escribe cada 5 s los tiempos de fotograma (`perf`). En el
+emulador la GPU es simulada: los tiempos de dibujo solo valen medidos en la Shield.
+
 ### Publicar una versión
 
 1. Sube `version:` en `pubspec.yaml` y `kAppVersion` en `lib/state/app_state.dart` (un test

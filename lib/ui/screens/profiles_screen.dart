@@ -8,6 +8,7 @@ import '../widgets/brand.dart';
 import 'sync_screen.dart';
 import 'vpn_screen.dart';
 import '../widgets/focusable.dart';
+import '../widgets/tv_actions.dart';
 import '../widgets/tv_text_field.dart';
 
 /// List of Xtream accounts; pick one to connect, or add/edit/delete.
@@ -99,7 +100,17 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Text('Elige una lista Xtream'),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Elige una lista Xtream'),
+                      if (app.profiles.isNotEmpty)
+                        const Text(
+                          'Mantén OK sobre una para editarla o borrarla',
+                          style: TextStyle(color: Colors.white54, fontSize: 14),
+                        ),
+                    ],
+                  ),
                   const SizedBox(width: 24),
                   OutlinedButton.icon(
                     autofocus: app.profiles.isEmpty,
@@ -127,19 +138,21 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     children: [
                       Text(app.error ?? 'Error', style: TextStyle(color: Theme.of(context).colorScheme.error)),
                       // A list blocked where you are may still work through the VPN.
-                      if (!vpn.active && vpn.configured && _tried != null)
+                      // With the VPN allowed (auto/always) every saved VPN was
+                      // already tried: then the useful step is adding another.
+                      if (!vpn.active && vpn.configured && vpn.mode == 'off' && _tried != null)
                         FilledButton.icon(
                           autofocus: true,
                           onPressed: _connectViaVpn,
                           icon: const Icon(Icons.vpn_lock),
                           label: const Text('Conectar por VPN'),
                         )
-                      else if (vpn.active)
+                      else if (vpn.configured)
                         OutlinedButton.icon(
                           autofocus: true,
                           onPressed: _openVpn,
                           icon: const Icon(Icons.vpn_lock),
-                          label: Text('Va por ${vpn.configName}: elegir otra VPN'),
+                          label: const Text('Añadir o elegir otra VPN'),
                         )
                       else if (!vpn.configured)
                         OutlinedButton.icon(
@@ -162,6 +175,14 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                         child: FocusableCard(
                           autofocus: i == 0,
                           onTap: () => _connect(p),
+                          // Edit / delete from the remote: long press (the icons
+                          // below are for the mouse; as remote stops, ← from
+                          // "Añadir lista" landed on Borrar).
+                          onLongPress: () => showActionsMenu(context, p.name, [
+                            MenuAction(Icons.play_arrow, 'Conectar', () => _connect(p)),
+                            MenuAction(Icons.edit, 'Editar', () => _edit(p)),
+                            MenuAction(Icons.delete_outline, 'Borrar', () => _delete(p)),
+                          ]),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
                             child: Column(
@@ -189,20 +210,22 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                                   style: const TextStyle(color: Colors.white60),
                                 ),
                                 const Spacer(),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Editar',
-                                      icon: const Icon(Icons.edit),
-                                      onPressed: () => _edit(p),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Borrar',
-                                      icon: const Icon(Icons.delete_outline),
-                                      onPressed: () => _delete(p),
-                                    ),
-                                  ],
+                                ExcludeFocus(
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Editar',
+                                        icon: const Icon(Icons.edit),
+                                        onPressed: () => _edit(p),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Borrar',
+                                        icon: const Icon(Icons.delete_outline),
+                                        onPressed: () => _delete(p),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -268,7 +291,53 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  void initState() {
+    super.initState();
+    // canPop below depends on the text: rebuild as it changes.
+    for (final c in [_name, _server, _user, _pass, _alt]) {
+      c.addListener(() => setState(() {}));
+    }
+  }
+
+  bool get _dirty {
+    final p = widget.profile;
+    return _name.text != (p?.name ?? '') ||
+        _server.text != (p?.server ?? '') ||
+        _user.text != (p?.username ?? '') ||
+        _pass.text != (p?.password ?? '') ||
+        _alt.text != (p?.altServers.join(' ') ?? '');
+  }
+
+  /// Back with the remote also closes the keyboard: one press too many used to
+  /// close the form and lose everything typed. Now it asks first.
+  Future<void> _confirmDiscard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('¿Descartar los cambios?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Descartar')),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Seguir editando'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_dirty,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _confirmDiscard();
+    },
+    child: _dialog(context),
+  );
+
+  Widget _dialog(BuildContext context) => AlertDialog(
     title: Text(widget.profile == null ? 'Nueva lista Xtream' : 'Editar lista'),
     content: SizedBox(
       width: 420,

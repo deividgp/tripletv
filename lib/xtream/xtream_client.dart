@@ -63,10 +63,14 @@ class XtreamClient {
     try {
       return await _fetchOnce(params);
     } on XtreamException catch (e) {
-      if (!e.network || !await findRoute()) rethrow;
+      if (!e.network) rethrow;
+      if (!await findRoute()) throw XtreamException('${e.message}. $lastRouteSummary', network: true);
       return _fetchOnce(params);
     }
   }
+
+  /// What the last failed route search tried, for the error message.
+  String lastRouteSummary = '';
 
   Future<bool>? _searching;
 
@@ -83,7 +87,11 @@ class XtreamClient {
     // 1. Same connection, the other addresses.
     final other = await _firstAnswering(bases.skip(1).toList());
     if (other != null) return _use(other);
-    if (!vpn.mayUse) return false;
+    if (!vpn.mayUse) {
+      final n = bases.length;
+      lastRouteSummary = 'Probadas ${n == 1 ? 'la dirección' : 'sus $n direcciones'}; la VPN está desactivada.';
+      return false;
+    }
     // 2. Each VPN (the one in use first) with each address.
     final wasActive = vpn.active;
     final first = vpn.current;
@@ -96,6 +104,11 @@ class XtreamClient {
       if (b != null) return _use(b);
     }
     // Nothing works: leave the VPN as it was.
+    final n = bases.length;
+    final tried = vpn.mayUse ? vpn.configs.length : 0;
+    lastRouteSummary =
+        'Probadas ${n == 1 ? 'la dirección' : 'sus $n direcciones'}'
+        '${tried == 0 ? ' sin VPN' : ' sin VPN y con ${tried == 1 ? 'la VPN' : 'las $tried VPN'} guardada${tried == 1 ? '' : 's'}'}.';
     if (first != null && wasActive) {
       await vpn.startOnly(first.id);
     } else {
@@ -145,7 +158,7 @@ class XtreamClient {
     } on TimeoutException {
       throw XtreamException('El servidor no responde', network: true);
     } catch (e) {
-      throw XtreamException('No se pudo conectar: $e', network: true);
+      throw XtreamException(describeNetworkError(e), network: true);
     }
     if (res.statusCode != 200) {
       // 403/451: what a provider answers to addresses it blocks (VPN ranges,
@@ -309,6 +322,20 @@ class XtreamClient {
 
 // Top level, so the isolate closure does not capture the client (its HTTP
 // client cannot cross isolates).
+/// A connection error in words, without the URL: it carries the username and
+/// password, and the message is shown on screen.
+String describeNetworkError(Object e) {
+  final t = '$e';
+  if (t.contains('timed out') || e is TimeoutException) return 'El servidor no responde (¿lo bloquea tu operador?)';
+  if (t.contains('Failed host lookup') || t.contains('No address associated'))
+    return 'No se encuentra el servidor (DNS)';
+  if (t.contains('Connection refused')) return 'El servidor rechaza la conexión';
+  if (t.contains('Connection reset') || t.contains('Connection closed')) return 'El servidor cortó la conexión';
+  if (t.contains('Network is unreachable')) return 'Sin conexión a internet';
+  if (t.contains('Handshake') || t.contains('CERTIFICATE')) return 'Error de seguridad (certificado) con el servidor';
+  return 'No se pudo conectar con el servidor';
+}
+
 Future<List<T>> _parseInBackground<T>(List<int> bytes, T Function(Map<String, dynamic>) parse) =>
     Isolate.run(() => _parseList(bytes, parse));
 
