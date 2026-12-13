@@ -323,7 +323,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final proxy = Vpn.instance.proxy;
     final native = _player.platform;
     if (native is NativePlayer) await native.setProperty('http-proxy', proxy == null ? '' : 'http://$proxy');
-    await _player.open(Media(_item.url, httpHeaders: {'User-Agent': _settings.userAgent}, start: from));
+    await _player.open(Media(_rebased(_item.url), httpHeaders: {'User-Agent': _settings.userAgent}, start: from));
   }
 
   // --- progress -----------------------------------------------------------
@@ -480,21 +480,52 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Automatic VPN mode brings the tunnel up and reopens the stream through
   /// it; with the tunnel already up, the next saved VPN is tried (rotation).
   /// False when it does not apply.
+  /// [url] on the list's current address: the playlist was built before the
+  /// client may have moved to an alternative one (see XtreamClient.findRoute).
+  String _rebased(String url) {
+    final client = context.read<AppState>().client;
+    if (client == null) return url;
+    for (final b in client.profile.bases) {
+      if (b != client.base && url.startsWith('$b/')) return '${client.base}${url.substring(b.length)}';
+    }
+    return url;
+  }
+
+  /// The stream failed: if the list itself no longer answers on this route
+  /// (operator block, VPN address refused), look for another route (other
+  /// address, VPN) and reopen. A failure the list still answers to (a dead
+  /// channel, the account's connection limit) is not a route problem.
+  /// False when it does not apply.
   bool _tryVpn() {
+    final client = context.read<AppState>().client;
     final vpn = Vpn.instance;
-    if (!vpn.configured || _vpnTries > vpn.configs.length) return false;
-    if (!vpn.active && vpn.mode != 'auto') return false;
-    if (vpn.active && (!vpn.rotate || vpn.configs.length < 2)) return false;
+    if (client == null || _vpnTries >= 2) return false;
+    if (client.profile.bases.length < 2 && !vpn.mayUse) return false;
     _vpnTries++;
     final gen = _gen;
-    _showToast(vpn.active ? 'Probando otra VPN…' : 'Probando por VPN…');
-    (vpn.active ? vpn.next() : vpn.recover()).then((ok) {
+    final before = (client.base, vpn.active ? vpn.current?.id : null);
+    _showToast('Comprobando la conexión con la lista…');
+    () async {
+      if (await client.routeWorks()) return null;
+      if (mounted && gen == _gen) _showToast('Buscando otra ruta (direcciones alternativas y VPN)…');
+      return await client.findRoute();
+    }().then((found) {
       if (!mounted || gen != _gen) return;
-      if (ok) {
-        _showToast('Conectado por VPN: ${vpn.configName}');
+      if (found == null) {
+        // The list answers: the problem is this stream.
+        if (_item.isLive && _retryLive('el canal no responde')) return;
+        setState(() => _error ??= 'La lista responde, pero este contenido no se puede abrir ahora');
+        return;
+      }
+      if (found) {
+        final now = (client.base, vpn.active ? vpn.current?.id : null);
+        final host = Uri.tryParse(client.base)?.host ?? client.base;
+        _showToast(
+          now == before ? 'Reintentando…' : 'Conectado por $host${vpn.active ? ' con VPN ${vpn.configName}' : ''}',
+        );
         _open(_index, retry: true);
       } else {
-        setState(() => _error = 'Sin conexión, y la VPN tampoco conecta: ${vpn.lastError}');
+        setState(() => _error = 'No se llega a la lista por ninguna dirección${vpn.configured ? ' ni VPN' : ''}');
       }
     });
     return true;

@@ -39,9 +39,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (!mounted) return;
     setState(() => _vpnStarting = false);
     if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('La VPN no conecta: ${Vpn.instance.lastError}')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('La VPN no conecta: ${Vpn.instance.lastError}')));
       return;
     }
     if (p != null) _connect(p);
@@ -181,7 +180,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  p.base,
+                                  p.altServers.isEmpty
+                                      ? p.base
+                                      : '${p.base} · +${p.bases.length - 1} alternativa${p.bases.length > 2 ? 's' : ''}',
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(color: Colors.white60),
                                 ),
@@ -243,6 +244,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   late final _server = TextEditingController(text: widget.profile?.server);
   late final _user = TextEditingController(text: widget.profile?.username);
   late final _pass = TextEditingController(text: widget.profile?.password);
+  late final _alt = TextEditingController(text: widget.profile?.altServers.join(' ') ?? '');
   String? _error;
 
   void _save() {
@@ -258,6 +260,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
         server: _server.text.trim(),
         username: _user.text.trim(),
         password: _pass.text,
+        altServers: _alt.text.split(RegExp(r'[\s,;|]+')).where((s) => s.contains('.')).toList(),
       ),
     );
   }
@@ -288,6 +291,16 @@ class _ProfileDialogState extends State<_ProfileDialog> {
             controller: _pass,
             decoration: const InputDecoration(labelText: 'Contraseña'),
             obscureText: true,
+          ),
+          TvTextField(
+            controller: _alt,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              labelText: 'Direcciones alternativas (opcional)',
+              hintText: 'http://alt1.com http://vpn.alt2.com',
+              helperText: 'Separadas por espacios. Si la principal falla, se prueban estas, con y sin VPN',
+              helperMaxLines: 2,
+            ),
             onSubmitted: (_) => _save(),
           ),
           if (_error != null)

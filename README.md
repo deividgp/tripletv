@@ -49,6 +49,9 @@ reemplazando el archivo.
 - **Mi lista**: *Ver luego* (las películas se quitan solas al terminarlas) y *Favoritos*; los canales favoritos salen como categoría propia en Directo.
 - **Filtros de contenido**: ocultar categorías a mano, por patrón (`AR*`, `*ADULT*`, `/regex/`), por alfabeto (árabe, cirílico…) o por prefijo de país detectado automáticamente.
 - **Copia y sincronización** sin cuentas: código de un solo uso (cifrado AES-256, vía ntfy.sh, caduca en 3 h) o archivo.
+- **Direcciones alternativas por lista**: si la principal falla (bloqueo del operador, caída), se
+  prueban las alternativas y, si hace falta, cada VPN guardada con cada dirección hasta dar con una
+  combinación que funcione; esa ruta se recuerda para el siguiente arranque.
 - **VPN WireGuard integrada** para cuando el operador bloquea o corta el servidor de la lista
   (**Ajustes → VPN**): Cloudflare WARP con un botón (gratis, sin cuenta) o el `.conf` de Proton VPN
   gratis o de cualquier proveedor WireGuard. Solo pasa por el túnel el tráfico de TripleTV, sin

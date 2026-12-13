@@ -7,16 +7,26 @@ class XtreamProfile {
   final String username;
   final String password;
 
+  /// Other addresses of the same account (providers hand out a main URL, an
+  /// alternative one and one "for VPN only"); tried when the main one fails.
+  final List<String> altServers;
+
   const XtreamProfile({
     required this.id,
     required this.name,
     required this.server,
     required this.username,
     required this.password,
+    this.altServers = const [],
   });
 
   /// Server base URL without trailing slash, with scheme.
-  String get base {
+  String get base => normalizeBase(server);
+
+  /// The main address first, then the alternatives, without repeats.
+  List<String> get bases => {base, ...altServers.where((s) => s.trim().isNotEmpty).map(normalizeBase)}.toList();
+
+  static String normalizeBase(String server) {
     var s = server.trim();
     if (!s.startsWith(RegExp('https?://', caseSensitive: false))) s = 'http://$s';
     while (s.endsWith('/')) {
@@ -31,6 +41,7 @@ class XtreamProfile {
     'server': server,
     'username': username,
     'password': password,
+    if (altServers.isNotEmpty) 'altServers': altServers,
   };
 
   factory XtreamProfile.fromJson(Map<String, dynamic> j) => XtreamProfile(
@@ -39,6 +50,7 @@ class XtreamProfile {
     server: j['server'] as String,
     username: j['username'] as String,
     password: j['password'] as String,
+    altServers: [for (final s in (j['altServers'] as List? ?? const [])) '$s'],
   );
 }
 

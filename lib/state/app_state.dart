@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/vpn.dart';
+
 import '../xtream/models.dart';
 import '../xtream/xtream_client.dart';
 
@@ -136,6 +138,22 @@ class AppState extends ChangeNotifier {
 
   String? get lastProfileId => prefs.getString('lastProfile');
 
+  /// Address and VPN that last reached a list: {base, vpn}.
+  Map<String, dynamic>? _route(XtreamProfile p) {
+    final raw = prefs.getString('route:${p.id}');
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _saveRoute(XtreamProfile p, XtreamClient c) {
+    final vpn = Vpn.instance;
+    prefs.setString('route:${p.id}', jsonEncode({'base': c.base, 'vpn': vpn.active ? vpn.current?.id : null}));
+  }
+
   Future<void> _saveProfiles() => prefs.setString('profiles', jsonEncode(profiles.map((p) => p.toJson()).toList()));
 
   Future<void> saveProfile(XtreamProfile p) async {
@@ -160,13 +178,23 @@ class AppState extends ChangeNotifier {
     error = null;
     notifyListeners();
     final support = await getApplicationSupportDirectory();
+    // The route that worked last time (address and VPN) goes first.
+    final route = _route(p);
+    final vpn = Vpn.instance;
+    final routeVpn = route?['vpn'] as String?;
+    if (routeVpn != null && vpn.mayUse && vpn.configs.any((c) => c.id == routeVpn)) {
+      await vpn.startOnly(routeVpn);
+    }
     final c = XtreamClient(
       p,
       userAgent: settings.userAgent,
       cacheDir: Directory('${support.path}${Platform.pathSeparator}catalog${Platform.pathSeparator}${p.id}'),
+      initialBase: route?['base'] as String?,
     );
+    c.onRoute = () => _saveRoute(p, c);
     try {
       userInfo = await c.authenticate();
+      _saveRoute(p, c);
       client?.dispose();
       client = c;
       active = p;

@@ -9,11 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// VPN modes (AppSettings.vpnMode).
-const kVpnModes = {
-  'off': 'Desactivada',
-  'auto': 'Automática',
-  'always': 'Siempre',
-};
+const kVpnModes = {'off': 'Desactivada', 'auto': 'Automática', 'always': 'Siempre'};
 
 /// A saved WireGuard config: a provider's `.conf` or Cloudflare WARP.
 class VpnConfig {
@@ -23,8 +19,7 @@ class VpnConfig {
   const VpnConfig(this.id, this.name, this.text);
 
   Map<String, String> toJson() => {'id': id, 'name': name, 'text': text};
-  static VpnConfig fromJson(Map<String, dynamic> j) =>
-      VpnConfig('${j['id']}', '${j['name']}', '${j['text']}');
+  static VpnConfig fromJson(Map<String, dynamic> j) => VpnConfig('${j['id']}', '${j['name']}', '${j['text']}');
 }
 
 /// WireGuard tunnel for the app's own traffic.
@@ -195,6 +190,24 @@ class Vpn extends ChangeNotifier {
     return start();
   }
 
+  /// Whether a connection failure may be retried through the VPN: it is
+  /// already up (turned on by hand), or the mode allows it.
+  bool get mayUse => configured && (active || _mode != 'off');
+
+  /// Brings the tunnel up with exactly config [id] (no rotation): the list's
+  /// route search tries each VPN with each address itself.
+  Future<bool> startOnly(String id) async {
+    final c = configs.where((e) => e.id == id).firstOrNull;
+    if (c == null) return false;
+    if (active && current?.id == id) return true;
+    await stop();
+    await _prefs!.setString(_prefCurrent, id);
+    final ok = await _launch(c.text);
+    if (!ok) lastError = '${c.name}: $lastError';
+    notifyListeners();
+    return ok;
+  }
+
   /// Starts the tunnel with the config in use and checks that it works; with
   /// [rotate], the others are tried if it does not. Returns false on failure,
   /// with the reason in [lastError].
@@ -204,10 +217,7 @@ class Vpn extends ChangeNotifier {
     if (active) return true;
     final first = current;
     if (first == null) return false;
-    final order = [
-      first,
-      if (rotate) ...configs.where((c) => c.id != first.id && !_failed.contains(c.id)),
-    ];
+    final order = [first, if (rotate) ...configs.where((c) => c.id != first.id && !_failed.contains(c.id))];
     final errors = <String>[];
     for (final c in order) {
       if (await _launch(c.text)) {
@@ -268,17 +278,20 @@ class Vpn extends ChangeNotifier {
     }
   }
 
-  /// A request through the tunnel: proves the handshake and the route.
+  /// A request through the tunnel: any HTTP answer proves the handshake and
+  /// the route (the status does not matter: Cloudflare, for one, answers
+  /// some VPN addresses with a 403 challenge page). Two different networks
+  /// are asked, in case one is unreachable from that VPN.
   Future<bool> _probe() async {
     final c = HttpClient()..findProxy = (_) => 'PROXY $_proxy';
     c.connectionTimeout = const Duration(seconds: 8);
     try {
-      for (var i = 0; i < 2; i++) {
+      for (final url in ['http://cp.cloudflare.com/generate_204', 'http://www.gstatic.com/generate_204']) {
         try {
-          final req = await c.getUrl(Uri.parse('http://cp.cloudflare.com/generate_204'));
-          final res = await req.close().timeout(const Duration(seconds: 8));
+          final res = await (await c.getUrl(Uri.parse(url))).close().timeout(const Duration(seconds: 8));
           await res.drain<void>();
-          if (res.statusCode < 400) return true;
+          // 502 is the tunnel's own "could not reach it".
+          if (res.statusCode != 502) return true;
         } catch (_) {}
       }
       return false;
@@ -369,15 +382,17 @@ class Vpn extends ChangeNotifier {
         ..set('User-Agent', 'okhttp/3.12.1')
         ..set('CF-Client-Version', 'a-6.10-2158')
         ..contentType = ContentType.json;
-      req.write(jsonEncode({
-        'key': pub,
-        'install_id': '',
-        'fcm_token': '',
-        'tos': DateTime.now().toUtc().toIso8601String(),
-        'model': 'PC',
-        'serial_number': '',
-        'locale': 'es_ES',
-      }));
+      req.write(
+        jsonEncode({
+          'key': pub,
+          'install_id': '',
+          'fcm_token': '',
+          'tos': DateTime.now().toUtc().toIso8601String(),
+          'model': 'PC',
+          'serial_number': '',
+          'locale': 'es_ES',
+        }),
+      );
       final res = await req.close().timeout(const Duration(seconds: 20));
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode >= 300) throw 'Cloudflare respondió ${res.statusCode}';

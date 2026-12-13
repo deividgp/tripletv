@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -113,24 +114,32 @@ class _VpnScreenState extends State<VpnScreen> {
     return out.join('\n');
   }
 
-  /// Whether the Xtream list answers through the tunnel that is up.
+  /// Which of the list's addresses answer through the tunnel that is up.
   Future<String?> _listCheck() async {
     final p = _list;
     if (p == null) return null;
     final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final ok = <String>[];
+    final refused = <String>[];
     try {
-      final uri = Uri.parse('${p.base}/player_api.php')
-          .replace(queryParameters: {'username': p.username, 'password': p.password});
-      final res = await (await c.getUrl(uri)).close().timeout(const Duration(seconds: 15));
-      await res.drain<void>();
-      return res.statusCode == 200
-          ? 'La lista ${p.name} responde.'
-          : 'La lista ${p.name} rechaza esta VPN (HTTP ${res.statusCode}).';
-    } catch (_) {
-      return 'La lista ${p.name} no responde por esta VPN.';
+      for (final b in p.bases) {
+        final host = Uri.tryParse(b)?.host ?? b;
+        try {
+          final uri = Uri.parse('$b/player_api.php')
+              .replace(queryParameters: {'username': p.username, 'password': p.password});
+          final res = await (await c.getUrl(uri)).close().timeout(const Duration(seconds: 15));
+          final body = await res.transform(utf8.decoder).join();
+          (res.statusCode == 200 && body.contains('user_info') ? ok : refused).add(host);
+        } catch (_) {
+          refused.add(host);
+        }
+      }
     } finally {
       c.close(force: true);
     }
+    if (ok.isEmpty) return 'La lista ${p.name} no responde por esta VPN.';
+    return 'La lista ${p.name} responde en ${ok.join(', ')}'
+        '${refused.isEmpty ? '' : ' (no en ${refused.join(', ')})'}.';
   }
 
   /// Country and network of the tunnel's exit, from Cloudflare's trace page.

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../core/json_utils.dart';
 import '../core/vpn.dart';
@@ -36,30 +37,107 @@ class XtreamClient {
 
   static const diskFresh = Duration(hours: 12);
 
-  XtreamClient(this.profile, {required this.userAgent, this.cacheDir, http.Client? client})
-    : _http = client ?? http.Client();
+  /// The address in use: the profile's main one or one of its alternatives
+  /// (see [findRoute]). Stream URLs are built on it too.
+  String get base => _base;
+  late String _base;
+
+  /// Called when a different route (address and VPN) starts working, to
+  /// remember it for the next start.
+  void Function()? onRoute;
+
+  XtreamClient(this.profile, {required this.userAgent, this.cacheDir, http.Client? client, String? initialBase})
+    : _http =
+          client ??
+          // A blocked server never answers the connection: give up on it in
+          // seconds (big catalogue downloads keep the long request timeout).
+          IOClient(HttpClient()..connectionTimeout = const Duration(seconds: 8)) {
+    _base = profile.bases.contains(initialBase) ? initialBase! : profile.base;
+  }
 
   void dispose() => _http.close();
 
-  /// Automatic VPN: when the server cannot be reached, the tunnel comes up
-  /// and the request is repeated through it.
-  /// With the tunnel already up and the list still unreachable (a VPN address
-  /// the provider blocks), the next saved VPN is tried.
+  /// When the server cannot be reached (or refuses this address), another
+  /// route is looked for (see [findRoute]) and the request repeated on it.
   Future<List<int>> _fetch(Map<String, String> params) async {
+    try {
+      return await _fetchOnce(params);
+    } on XtreamException catch (e) {
+      if (!e.network || !await findRoute()) rethrow;
+      return _fetchOnce(params);
+    }
+  }
+
+  Future<bool>? _searching;
+
+  /// Looks for a way to reach the list: first its other addresses as things
+  /// are, then, if the VPN may be used, every saved VPN with every address
+  /// (providers often accept a VPN only on their "VPN" address, and block
+  /// some VPNs but not others). The first pair whose login answers stays in
+  /// use. Concurrent callers share one search.
+  Future<bool> findRoute() => _searching ??= _findRoute().whenComplete(() => _searching = null);
+
+  Future<bool> _findRoute() async {
     final vpn = Vpn.instance;
-    while (true) {
-      try {
-        return await _fetchOnce(params);
-      } on XtreamException catch (e) {
-        if (!e.network) rethrow;
-        final retry = vpn.active ? await vpn.next() : await vpn.recover();
-        if (!retry) rethrow;
-      }
+    final bases = [_base, ...profile.bases.where((b) => b != _base)];
+    // 1. Same connection, the other addresses.
+    final other = await _firstAnswering(bases.skip(1).toList());
+    if (other != null) return _use(other);
+    if (!vpn.mayUse) return false;
+    // 2. Each VPN (the one in use first) with each address.
+    final wasActive = vpn.active;
+    final first = vpn.current;
+    final order = [?first, ...vpn.configs.where((c) => c.id != first?.id)];
+    for (final c in order) {
+      // The one already up was just tried with every address in step 1.
+      if (wasActive && c.id == first?.id) continue;
+      if (!await vpn.startOnly(c.id)) continue;
+      final b = await _firstAnswering(bases);
+      if (b != null) return _use(b);
+    }
+    // Nothing works: leave the VPN as it was.
+    if (first != null && wasActive) {
+      await vpn.startOnly(first.id);
+    } else {
+      await vpn.stop();
+    }
+    return false;
+  }
+
+  /// The first of [bases] (in their order) whose login answers; all are
+  /// asked at once so blocked ones cost one timeout, not one each.
+  Future<String?> _firstAnswering(List<String> bases) async {
+    if (bases.isEmpty) return null;
+    final ok = await Future.wait(bases.map(_probe));
+    for (var i = 0; i < bases.length; i++) {
+      if (ok[i]) return bases[i];
+    }
+    return null;
+  }
+
+  /// Whether the list answers on the address and connection in use.
+  Future<bool> routeWorks() => _probe(_base);
+
+  bool _use(String b) {
+    _base = b;
+    onRoute?.call();
+    return true;
+  }
+
+  /// Whether the login answers on [b] through the current connection.
+  Future<bool> _probe(String b) async {
+    final uri = Uri.parse('$b/player_api.php')
+        .replace(queryParameters: {'username': profile.username, 'password': profile.password});
+    try {
+      final res = await _http.get(uri, headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 12));
+      return res.statusCode == 200 && utf8.decode(res.bodyBytes, allowMalformed: true).contains('user_info');
+    } catch (_) {
+      return false;
     }
   }
 
   Future<List<int>> _fetchOnce(Map<String, String> params) async {
-    final uri = Uri.parse('${profile.base}/player_api.php')
+    final uri = Uri.parse('$_base/player_api.php')
         .replace(queryParameters: {'username': profile.username, 'password': profile.password, ...params});
     final http.Response res;
     try {
@@ -222,11 +300,11 @@ class XtreamClient {
 
   String get _auth => '${Uri.encodeComponent(profile.username)}/${Uri.encodeComponent(profile.password)}';
 
-  String liveUrl(LiveChannel c, {String format = 'ts'}) => '${profile.base}/live/$_auth/${c.id}.$format';
+  String liveUrl(LiveChannel c, {String format = 'ts'}) => '$_base/live/$_auth/${c.id}.$format';
 
-  String movieUrl(int streamId, String ext) => '${profile.base}/movie/$_auth/$streamId.$ext';
+  String movieUrl(int streamId, String ext) => '$_base/movie/$_auth/$streamId.$ext';
 
-  String episodeUrl(Episode e) => '${profile.base}/series/$_auth/${e.id}.${e.extension}';
+  String episodeUrl(Episode e) => '$_base/series/$_auth/${e.id}.${e.extension}';
 }
 
 // Top level, so the isolate closure does not capture the client (its HTTP
