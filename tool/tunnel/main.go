@@ -189,14 +189,47 @@ func (c *config) uapi() (string, error) {
 var hopHeaders = []string{"Proxy-Connection", "Proxy-Authorization", "Proxy-Authenticate"}
 
 type proxy struct {
-	tnet  *netstack.Net
-	dev   *device.Device
-	rp    *httputil.ReverseProxy
-	start time.Time
+	tnet     *netstack.Net
+	dev      *device.Device
+	rp       *httputil.ReverseProxy
+	start    time.Time
+	fallback *net.Resolver
 }
 
+// dial connects through the tunnel. Names go to the config's DNS first; if
+// it does not know them (filtering DNS such as Proton's free NetShield
+// answers "no such host" for many IPTV domains), 1.1.1.1 and 8.8.8.8 are
+// asked, also through the tunnel.
 func (p *proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
-	return p.tnet.DialContext(ctx, network, addr)
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || net.ParseIP(host) != nil {
+		return p.tnet.DialContext(ctx, network, addr)
+	}
+	ips, err := p.tnet.LookupContextHost(ctx, host)
+	if err != nil || len(ips) == 0 {
+		ips, err = p.fallback.LookupHost(ctx, host)
+		if err != nil {
+			return nil, fmt.Errorf("lookup %s: %w", host, err)
+		}
+	}
+	var last error
+	// IPv4 first: many configs have no working IPv6 route.
+	for _, v4 := range []bool{true, false} {
+		for _, ip := range ips {
+			if (net.ParseIP(ip).To4() != nil) != v4 {
+				continue
+			}
+			c, err := p.tnet.DialContext(ctx, network, net.JoinHostPort(ip, port))
+			if err == nil {
+				return c, nil
+			}
+			last = err
+		}
+	}
+	if last == nil {
+		last = fmt.Errorf("no address for %s", host)
+	}
+	return nil, last
 }
 
 func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -316,6 +349,19 @@ func main() {
 	}
 
 	p := &proxy{tnet: tnet, dev: dev, start: time.Now()}
+	servers := []string{"1.1.1.1:53", "8.8.8.8:53"}
+	var next int
+	var mu sync.Mutex
+	p.fallback = &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			mu.Lock()
+			server := servers[next%len(servers)]
+			next++
+			mu.Unlock()
+			return tnet.DialContext(ctx, network, server)
+		},
+	}
 	p.rp = &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL = pr.In.URL
