@@ -56,7 +56,7 @@ reemplazando el archivo.
   reintenta y te avisa) o *siempre*. La configuración viaja cifrada con la sincronización por código.
 - **Actualización automática** desde las releases de GitHub: aviso al abrir la app (una vez al día) o desde **Ajustes → TripleTV**; en Android abre el instalador, en Windows y en el AppImage de Linux se reemplaza y se reinicia sola.
 - Listas guardadas 12 h en el aparato para arrancar al momento (**Ajustes → Recargar listas** las descarga de nuevo); directo en MPEG-TS o HLS.
-- Fondo espacial (varias nebulosas a elegir) o liso.
+- 15 fondos a elegir: nebulosas, synthwave, aurora boreal, planeta anillado, lluvia de estrellas, sala de cine, fondo marino, bosque de luciérnagas, ciudad de noche, agujero negro, luces bokeh… o liso.
 - Tipografía Manrope (OFL), con todo el texto 2 puntos más grande.
 - Interfaz manejable con mando de TV (D-pad, OK, Atrás, CH+/CH−), teclado y ratón. En la tele, los campos de texto no abren el teclado hasta que pulsas OK sobre ellos.
 - Reproductor:

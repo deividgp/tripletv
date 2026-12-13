@@ -9,6 +9,7 @@ import '../../state/app_state.dart';
 import '../../state/catalog_index.dart';
 import '../../core/updater.dart' show kRepoUrl;
 import '../widgets/brand.dart';
+import '../widgets/focusable.dart';
 import '../widgets/settings_kit.dart';
 import '../widgets/update_dialog.dart';
 import 'content_filter_screen.dart';
@@ -179,28 +180,63 @@ class SettingsScreen extends StatelessWidget {
 
   Future<String?> _pickBackground(BuildContext context, String current) => showDialog<String>(
     context: context,
-    builder: (context) => SimpleDialog(
-      title: const Text('Fondo'),
-      contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
-      children: [
-        for (final st in [...kSpaceStyles.map((e) => (e.id, e.name)), ('none', 'Liso')])
-          ListTile(
-            autofocus: st.$1 == current,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            leading: SizedBox(
-              width: 96,
-              height: 54,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SpaceBackground(styleId: st.$1),
-              ),
+    builder: (context) {
+      final scheme = Theme.of(context).colorScheme;
+      final options = [...kSpaceStyles.map((e) => (e.id, e.name)), ('none', 'Liso')];
+      return AlertDialog(
+        title: const Text('Fondo'),
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        content: SizedBox(
+          width: 4 * 196 + 3 * 16,
+          child: SingleChildScrollView(
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                for (final (id, name) in options)
+                  SizedBox(
+                    width: 196,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 16 / 9,
+                          child: FocusableCard(
+                            autofocus: id == current,
+                            radius: 10,
+                            onTap: () => Navigator.pop(context, id),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                SpaceBackground(styleId: id),
+                                if (id == current)
+                                  Align(
+                                    alignment: Alignment.topRight,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(6),
+                                      child: Icon(Icons.check_circle, color: scheme.primary),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: id == current ? scheme.primary : Colors.white70, fontSize: 15),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
-            title: Text(st.$2),
-            trailing: st.$1 == current ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary) : null,
-            onTap: () => Navigator.pop(context, st.$1),
           ),
-      ],
-    ),
+        ),
+      );
+    },
   );
 }
 

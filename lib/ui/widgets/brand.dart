@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'scenes.dart';
+
 /// Brand colours: cyan -> violet -> magenta.
 const kBrandCyan = Color(0xFF22D3EE);
 const kBrandViolet = Color(0xFF8B5CF6);
@@ -229,7 +231,10 @@ class SpaceStyle {
   final List<Color> base; // top-left -> bottom-right
   final List<Nebula> nebulae;
   final int seed;
-  const SpaceStyle._(this.id, this.name, this.base, this.nebulae, this.seed);
+
+  /// Illustration on top of the sky (scenes.dart); none for a plain sky.
+  final Scene scene;
+  const SpaceStyle._(this.id, this.name, this.base, this.nebulae, this.seed, {this.scene = Scene.none});
 }
 
 const kSpaceStyles = [
@@ -273,6 +278,86 @@ const kSpaceStyles = [
     [Nebula(0.50, 0.10, 0.60, Color(0xFF1E3A8A), 0.14), Nebula(0.10, 0.90, 0.40, Color(0xFF4C1D95), 0.08)],
     99,
   ),
+  SpaceStyle._(
+    'synthwave',
+    'Synthwave',
+    [Color(0xFF0D0420), Color(0xFF240A3D), Color(0xFF0B0316)],
+    [Nebula(0.25, 0.20, 0.45, Color(0xFF7C3AED), 0.10)],
+    11,
+    scene: Scene.synthwave,
+  ),
+  SpaceStyle._(
+    'northern',
+    'Aurora boreal',
+    [Color(0xFF020814), Color(0xFF041420), Color(0xFF06202A)],
+    [],
+    5,
+    scene: Scene.aurora,
+  ),
+  SpaceStyle._(
+    'planet',
+    'Planeta anillado',
+    [Color(0xFF07070F), Color(0xFF0C0B18), Color(0xFF06060C)],
+    [Nebula(0.20, 0.25, 0.50, Color(0xFF1E40AF), 0.10), Nebula(0.70, 0.20, 0.35, Color(0xFF9333EA), 0.06)],
+    31,
+    scene: Scene.planet,
+  ),
+  SpaceStyle._(
+    'meteors',
+    'Lluvia de estrellas',
+    [Color(0xFF040611), Color(0xFF0A0F24), Color(0xFF04050C)],
+    [Nebula(0.60, 0.30, 0.55, Color(0xFF1D4ED8), 0.10)],
+    13,
+    scene: Scene.meteors,
+  ),
+  SpaceStyle._(
+    'cinema',
+    'Sala de cine',
+    [Color(0xFF1A0508), Color(0xFF0E0306), Color(0xFF080204)],
+    [],
+    3,
+    scene: Scene.cinema,
+  ),
+  SpaceStyle._(
+    'abyss',
+    'Fondo marino',
+    [Color(0xFF06354F), Color(0xFF031D33), Color(0xFF010A14)],
+    [],
+    17,
+    scene: Scene.abyss,
+  ),
+  SpaceStyle._(
+    'fireflies',
+    'Bosque de luciérnagas',
+    [Color(0xFF050B16), Color(0xFF081A1C), Color(0xFF0B231A)],
+    [Nebula(0.70, 0.15, 0.45, Color(0xFF0F766E), 0.08)],
+    23,
+    scene: Scene.fireflies,
+  ),
+  SpaceStyle._(
+    'city',
+    'Ciudad de noche',
+    [Color(0xFF07061A), Color(0xFF1A0F33), Color(0xFF4A1D3A)],
+    [],
+    29,
+    scene: Scene.city,
+  ),
+  SpaceStyle._(
+    'blackhole',
+    'Agujero negro',
+    [Color(0xFF050407), Color(0xFF0A0710), Color(0xFF030205)],
+    [Nebula(0.75, 0.40, 0.40, Color(0xFFEA580C), 0.06), Nebula(0.15, 0.80, 0.40, Color(0xFF4C1D95), 0.08)],
+    37,
+    scene: Scene.blackhole,
+  ),
+  SpaceStyle._(
+    'bokeh',
+    'Luces bokeh',
+    [Color(0xFF140C10), Color(0xFF0E0A12), Color(0xFF07060A)],
+    [],
+    41,
+    scene: Scene.bokeh,
+  ),
 ];
 
 SpaceStyle spaceStyle(String id) => kSpaceStyles.firstWhere((s) => s.id == id, orElse: () => kSpaceStyles.first);
@@ -289,6 +374,8 @@ class SpacePainter extends CustomPainter {
       rect,
       Paint()..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, style.base, [0, 0.5, 1]),
     );
+    paintSky(style.scene, canvas, size, Random(style.seed + 1));
+    final starAmount = sceneStars(style.scene);
 
     // Nebulae: several soft, slightly offset radial blobs per cloud so the
     // edges look organic instead of perfect circles.
@@ -318,20 +405,22 @@ class SpacePainter extends CustomPainter {
     }
 
     // Faint dust band across the sky.
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.rotate(-0.35);
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: long * 1.4, height: long * 0.16),
-      Paint()
-        ..blendMode = BlendMode.plus
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, long * 0.05)
-        ..color = Colors.white.withValues(alpha: 0.025),
-    );
-    canvas.restore();
+    if (starAmount > 0) {
+      canvas.save();
+      canvas.translate(size.width / 2, size.height / 2);
+      canvas.rotate(-0.35);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset.zero, width: long * 1.4, height: long * 0.16),
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, long * 0.05)
+          ..color = Colors.white.withValues(alpha: 0.025),
+      );
+      canvas.restore();
+    }
 
     // Stars: many dim ones, a few bright ones with a glow.
-    final count = (size.width * size.height / 2600).clamp(150, 900).toInt();
+    final count = ((size.width * size.height / 2600).clamp(150, 900) * starAmount).toInt();
     final p = Paint();
     for (var i = 0; i < count; i++) {
       final o = Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height);
@@ -352,6 +441,8 @@ class SpacePainter extends CustomPainter {
         );
       }
     }
+
+    paintFront(style.scene, canvas, size, Random(style.seed + 2));
 
     // Vignette keeps the content readable.
     canvas.drawRect(

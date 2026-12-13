@@ -63,6 +63,7 @@ void main() {
     Map<String, Object> prefs = const {},
     void Function(AppState app)? setup,
     Future<void> Function(WidgetTester t)? act,
+    String bg = 'none',
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     final p = await SharedPreferences.getInstance();
@@ -89,13 +90,20 @@ void main() {
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: buildTheme(ColorScheme.fromSeed(seedColor: const Color(0xFF00B4D8), brightness: Brightness.dark)),
-            builder: (context, child) => SpaceBackground(styleId: 'none', child: child),
+            builder: (context, child) => SpaceBackground(styleId: bg, child: child),
             home: Scaffold(body: screen),
           ),
         ),
       ),
     );
     await t.pump(const Duration(milliseconds: 300));
+    if (bg != 'none') {
+      // The sky is rasterised asynchronously after the first frame.
+      for (var i = 0; i < 3; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+        await t.pump();
+      }
+    }
     if (act != null) {
       await act(t);
       await t.pump(const Duration(milliseconds: 400));
@@ -125,6 +133,21 @@ void main() {
     app.userInfo = {'username': 'demo', 'exp_date': '1798675200', 'max_connections': '1'};
   }
 
+  for (final st in kSpaceStyles) {
+    testWidgets(
+      'bg ${st.id}',
+      (t) => shot(
+        t,
+        'bg_${st.id}',
+        const SettingsScreen(),
+        prefs: {'flutter.profiles': profile},
+        setup: connected,
+        bg: st.id,
+      ),
+      skip: skip != null,
+    );
+  }
+
   testWidgets(
     'settings',
     (t) => shot(t, 'settings', const SettingsScreen(), prefs: {'flutter.profiles': profile}, setup: connected),
@@ -143,17 +166,47 @@ void main() {
     skip: skip != null,
   );
   testWidgets(
+    'settings-backgrounds',
+    (t) => shot(
+      t,
+      'settings_backgrounds',
+      const SettingsScreen(),
+      bg: 'nebula',
+      act: (t) async {
+        await t.tap(find.text('Fondo'));
+        for (var i = 0; i < 4; i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+          await t.pump(const Duration(milliseconds: 200));
+        }
+      },
+    ),
+    skip: skip != null,
+  );
+  testWidgets(
     'settings-choice',
-    (t) => shot(t, 'settings_choice', const SettingsScreen(), act: (t) async {
+    (t) => shot(
+      t,
+      'settings_choice',
+      const SettingsScreen(),
+      act: (t) async {
         await t.tap(find.text('Salida de audio'));
         await t.pumpAndSettle();
         expect(find.byType(SimpleDialog), findsOneWidget);
-      }),
+      },
+    ),
     skip: skip != null,
   );
-  testWidgets('vpn', (t) => shot(t, 'vpn', const VpnScreen(), prefs: {'flutter.wireguardList': vpnList}), skip: skip != null);
+  testWidgets(
+    'vpn',
+    (t) => shot(t, 'vpn', const VpnScreen(), prefs: {'flutter.wireguardList': vpnList}),
+    skip: skip != null,
+  );
   testWidgets('vpn-empty', (t) => shot(t, 'vpn_empty', const VpnScreen()), skip: skip != null);
-  testWidgets('profiles', (t) => shot(t, 'profiles', const ProfilesScreen(), prefs: {'flutter.profiles': profile}), skip: skip != null);
+  testWidgets(
+    'profiles',
+    (t) => shot(t, 'profiles', const ProfilesScreen(), prefs: {'flutter.profiles': profile}),
+    skip: skip != null,
+  );
   testWidgets('sync', (t) => shot(t, 'sync', const SyncScreen()), skip: skip != null);
   testWidgets('addons', (t) => shot(t, 'addons', const AddonsScreen()), skip: skip != null);
   testWidgets('filters', (t) => shot(t, 'filters', const ContentFilterScreen()), skip: skip != null);
