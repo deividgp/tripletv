@@ -25,7 +25,7 @@ void main() {
     }
 
     expect(await trace(), 'off');
-    await vpn.saveConfig(await Vpn.registerWarp(), 'Cloudflare WARP');
+    await vpn.addConfig(await Vpn.registerWarp(), 'Cloudflare WARP');
     expect(vpn.active, isFalse, reason: 'auto mode waits for a failure');
     expect(await vpn.recover(), isTrue, reason: '${vpn.lastError}');
     expect(await trace(), 'on');

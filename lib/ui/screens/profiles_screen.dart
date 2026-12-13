@@ -118,6 +118,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                           icon: const Icon(Icons.vpn_lock),
                           label: const Text('Conectar por VPN'),
                         )
+                      else if (vpn.active)
+                        OutlinedButton.icon(
+                          autofocus: true,
+                          onPressed: _openVpn,
+                          icon: const Icon(Icons.vpn_lock),
+                          label: Text('Va por ${vpn.configName}: elegir otra VPN'),
+                        )
                       else if (!vpn.configured)
                         OutlinedButton.icon(
                           onPressed: _openVpn,

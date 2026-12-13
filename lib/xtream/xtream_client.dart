@@ -13,7 +13,8 @@ import 'models.dart';
 class XtreamException implements Exception {
   final String message;
 
-  /// The server could not be reached (as opposed to an error it answered).
+  /// The server could not be reached, or refused this address (as opposed to
+  /// an error about the request): another route may work.
   final bool network;
   XtreamException(this.message, {this.network = false});
   @override
@@ -42,12 +43,18 @@ class XtreamClient {
 
   /// Automatic VPN: when the server cannot be reached, the tunnel comes up
   /// and the request is repeated through it.
+  /// With the tunnel already up and the list still unreachable (a VPN address
+  /// the provider blocks), the next saved VPN is tried.
   Future<List<int>> _fetch(Map<String, String> params) async {
-    try {
-      return await _fetchOnce(params);
-    } on XtreamException catch (e) {
-      if (!e.network || !await Vpn.instance.recover()) rethrow;
-      return _fetchOnce(params);
+    final vpn = Vpn.instance;
+    while (true) {
+      try {
+        return await _fetchOnce(params);
+      } on XtreamException catch (e) {
+        if (!e.network) rethrow;
+        final retry = vpn.active ? await vpn.next() : await vpn.recover();
+        if (!retry) rethrow;
+      }
     }
   }
 
@@ -63,7 +70,13 @@ class XtreamClient {
       throw XtreamException('No se pudo conectar: $e', network: true);
     }
     if (res.statusCode != 200) {
-      throw XtreamException('Error HTTP ${res.statusCode}');
+      // 403/451: what a provider answers to addresses it blocks (VPN ranges,
+      // countries); 502/504: the tunnel could not reach it.
+      final blocked = const {403, 451, 502, 504}.contains(res.statusCode);
+      throw XtreamException(
+        res.statusCode == 403 ? 'Error HTTP 403: el servidor rechaza esta conexión' : 'Error HTTP ${res.statusCode}',
+        network: blocked,
+      );
     }
     return res.bodyBytes;
   }

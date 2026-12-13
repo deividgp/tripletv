@@ -101,7 +101,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _gen = 0;
   ContentInfo? _enriched;
   bool _autoSubsDone = false;
-  bool _vpnTried = false;
+  int _vpnTries = 0;
 
   Tracks _tracks = const Tracks();
   Track _track = const Track();
@@ -467,18 +467,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return true;
   }
 
-  /// Automatic VPN mode: brings the tunnel up once and reopens the stream
-  /// through it. False when it does not apply.
+  /// Automatic VPN mode brings the tunnel up and reopens the stream through
+  /// it; with the tunnel already up, the next saved VPN is tried (rotation).
+  /// False when it does not apply.
   bool _tryVpn() {
     final vpn = Vpn.instance;
-    if (_vpnTried || vpn.mode != 'auto' || !vpn.configured || vpn.active) return false;
-    _vpnTried = true;
+    if (!vpn.configured || _vpnTries > vpn.configs.length) return false;
+    if (!vpn.active && vpn.mode != 'auto') return false;
+    if (vpn.active && (!vpn.rotate || vpn.configs.length < 2)) return false;
+    _vpnTries++;
     final gen = _gen;
-    _showToast('Probando por VPN…');
-    vpn.recover().then((ok) {
+    _showToast(vpn.active ? 'Probando otra VPN…' : 'Probando por VPN…');
+    (vpn.active ? vpn.next() : vpn.recover()).then((ok) {
       if (!mounted || gen != _gen) return;
       if (ok) {
-        _showToast('Conectado por VPN');
+        _showToast('Conectado por VPN: ${vpn.configName}');
         _open(_index, retry: true);
       } else {
         setState(() => _error = 'Sin conexión, y la VPN tampoco conecta: ${vpn.lastError}');

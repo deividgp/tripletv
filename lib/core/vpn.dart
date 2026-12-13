@@ -15,6 +15,18 @@ const kVpnModes = {
   'always': 'Siempre',
 };
 
+/// A saved WireGuard config: a provider's `.conf` or Cloudflare WARP.
+class VpnConfig {
+  final String id;
+  final String name;
+  final String text;
+  const VpnConfig(this.id, this.name, this.text);
+
+  Map<String, String> toJson() => {'id': id, 'name': name, 'text': text};
+  static VpnConfig fromJson(Map<String, dynamic> j) =>
+      VpnConfig('${j['id']}', '${j['name']}', '${j['text']}');
+}
+
 /// WireGuard tunnel for the app's own traffic.
 ///
 /// The tunnel is `tvtunnel` (tool/tunnel), a user-space WireGuard with a local
@@ -22,15 +34,17 @@ const kVpnModes = {
 /// it, nothing else on the device does. No driver, no admin rights, no Android
 /// VPN permission. The process exits by itself when the app does.
 ///
-/// The WireGuard config (any provider's `.conf`, or Cloudflare WARP
-/// registered from the app) is kept in the preferences, so it travels with
-/// the code sync: import it on the PC, receive it on the TV.
+/// Several configs can be saved (Proton, WARP, others); one is in use. With
+/// [rotate], a config that does not connect, or through which the list is
+/// still blocked, gives way to the next one. Everything is kept in the
+/// preferences, so it travels with the code sync.
 class Vpn extends ChangeNotifier {
   Vpn._();
   static final instance = Vpn._();
 
-  static const _prefKey = 'wireguard';
-  static const _prefName = 'wireguardName';
+  static const _prefList = 'wireguardList';
+  static const _prefCurrent = 'wireguardCurrent';
+  static const _prefRotate = 'wireguardRotate';
 
   SharedPreferences? _prefs;
   String _mode = 'off';
@@ -39,20 +53,63 @@ class Vpn extends ChangeNotifier {
   Future<bool>? _starting;
   String? lastError;
 
+  /// Configs already found not to work in this round of rotation.
+  final _failed = <String>{};
+
   /// Whether traffic is going through the tunnel now.
   bool get active => _proxy != null;
   String? get proxy => _proxy;
   String get mode => _mode;
 
-  String? get config => _prefs?.getString(_prefKey);
-  String? get configName => _prefs?.getString(_prefName);
-  bool get configured => config != null;
+  List<VpnConfig> get configs {
+    final raw = _prefs?.getString(_prefList);
+    if (raw == null) return const [];
+    try {
+      return [for (final e in jsonDecode(raw) as List) VpnConfig.fromJson(e as Map<String, dynamic>)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  VpnConfig? get current {
+    final all = configs;
+    final id = _prefs?.getString(_prefCurrent);
+    return all.where((c) => c.id == id).firstOrNull ?? all.firstOrNull;
+  }
+
+  String? get configName => current?.name;
+  bool get configured => configs.isNotEmpty;
+
+  /// Try the next config when one fails.
+  bool get rotate => _prefs?.getBool(_prefRotate) ?? true;
+  Future<void> setRotate(bool v) async {
+    await _prefs!.setBool(_prefRotate, v);
+    notifyListeners();
+  }
 
   void init(SharedPreferences prefs, String mode) {
     _prefs = prefs;
+    _migrate();
     HttpOverrides.global = _VpnHttpOverrides(this);
     setMode(mode);
   }
+
+  /// 1.0.x test builds kept a single config.
+  void _migrate() {
+    final p = _prefs!;
+    final old = p.getString('wireguard');
+    if (old == null) return;
+    if (p.getString(_prefList) == null) {
+      final c = VpnConfig('${DateTime.now().millisecondsSinceEpoch}', p.getString('wireguardName') ?? 'VPN', old);
+      p.setString(_prefList, jsonEncode([c.toJson()]));
+      p.setString(_prefCurrent, c.id);
+    }
+    p.remove('wireguard');
+    p.remove('wireguardName');
+  }
+
+  Future<void> _saveList(List<VpnConfig> list) =>
+      _prefs!.setString(_prefList, jsonEncode([for (final c in list) c.toJson()]));
 
   /// Applies the mode from the settings: "always" starts the tunnel, "off"
   /// stops it; "auto" leaves it as it is (it starts on a connection failure).
@@ -65,24 +122,44 @@ class Vpn extends ChangeNotifier {
     }
   }
 
-  Future<void> saveConfig(String text, String name) async {
+  /// Adds a config (one with the same name is replaced) and makes it the one
+  /// in use.
+  Future<VpnConfig> addConfig(String text, String name) async {
     final err = validate(text);
     if (err != null) throw FormatException(err);
-    await _prefs!.setString(_prefKey, text.trim());
-    await _prefs!.setString(_prefName, name);
-    await restart();
+    final c = VpnConfig('${DateTime.now().millisecondsSinceEpoch}', name, text.trim());
+    final list = configs.where((e) => e.name != name).toList()..add(c);
+    await _saveList(list);
+    await select(c.id);
+    return c;
   }
 
-  Future<void> clearConfig() async {
-    await stop();
-    await _prefs!.remove(_prefKey);
-    await _prefs!.remove(_prefName);
+  Future<void> removeConfig(String id) async {
+    final wasCurrent = current?.id == id;
+    await _saveList(configs.where((c) => c.id != id).toList());
+    _failed.remove(id);
+    if (wasCurrent) {
+      await _prefs!.remove(_prefCurrent);
+      if (active) {
+        await stop();
+        if (configured) await start();
+      }
+    }
     notifyListeners();
   }
 
-  /// Picks up a config restored from a backup.
+  /// Uses [id] from now on; if the tunnel is up, it moves to it.
+  Future<void> select(String id) async {
+    await _prefs!.setString(_prefCurrent, id);
+    _failed.clear();
+    await restart();
+  }
+
+  /// Picks up configs restored from a backup.
   Future<void> reload(String mode) async {
     await stop();
+    _migrate();
+    _failed.clear();
     setMode(mode);
     notifyListeners();
   }
@@ -101,14 +178,54 @@ class Vpn extends ChangeNotifier {
     return start();
   }
 
-  /// Starts the tunnel and checks that it works. Returns false on failure,
+  /// The destination still fails through the tunnel (blocked VPN address...):
+  /// with [rotate], moves to the next config that works. False when there is
+  /// none left; the round then starts again on the next failure.
+  Future<bool> next() async {
+    if (!active || !rotate) return false;
+    final cur = current;
+    if (cur != null) _failed.add(cur.id);
+    final left = configs.where((c) => !_failed.contains(c.id)).toList();
+    if (left.isEmpty) {
+      _failed.clear();
+      return false;
+    }
+    await stop();
+    await _prefs!.setString(_prefCurrent, left.first.id);
+    return start();
+  }
+
+  /// Starts the tunnel with the config in use and checks that it works; with
+  /// [rotate], the others are tried if it does not. Returns false on failure,
   /// with the reason in [lastError].
   Future<bool> start() => _starting ??= _start().whenComplete(() => _starting = null);
 
   Future<bool> _start() async {
     if (active) return true;
-    final text = config;
-    if (text == null) return false;
+    final first = current;
+    if (first == null) return false;
+    final order = [
+      first,
+      if (rotate) ...configs.where((c) => c.id != first.id && !_failed.contains(c.id)),
+    ];
+    final errors = <String>[];
+    for (final c in order) {
+      if (await _launch(c.text)) {
+        if (c.id != first.id) await _prefs!.setString(_prefCurrent, c.id);
+        lastError = null;
+        notifyListeners();
+        return true;
+      }
+      _failed.add(c.id);
+      errors.add('${c.name}: $lastError');
+    }
+    if (_failed.length >= configs.length) _failed.clear();
+    lastError = errors.join(' · ');
+    notifyListeners();
+    return false;
+  }
+
+  Future<bool> _launch(String text) async {
     lastError = null;
     try {
       final bin = await binaryPath();
