@@ -162,6 +162,16 @@ class _SearchScreenState extends State<SearchScreen> {
                   )
                 : ListView(
                     children: [
+                      // Films and series are one row each: first, so a long channel
+                      // list does not push them out of sight.
+                      if (_movies.isNotEmpty) ...[
+                        _header('Películas', _movies.length),
+                        _posterWrap([for (final m in _movies) MoviePoster(m, section: _movieCats[m.categoryId])]),
+                      ],
+                      if (_series.isNotEmpty) ...[
+                        _header('Series', _series.length),
+                        _posterWrap([for (final s in _series) SeriesPoster(s, section: _seriesCats[s.categoryId])]),
+                      ],
                       if (_live.isNotEmpty) ...[
                         _header('Directo', _live.length),
                         for (final (i, c) in _live.indexed)
@@ -173,14 +183,6 @@ class _SearchScreenState extends State<SearchScreen> {
                               onTap: () => openPlayer(context, livePlaylist(app.client!, app.settings, _live), i),
                             ),
                           ),
-                      ],
-                      if (_movies.isNotEmpty) ...[
-                        _header('Películas', _movies.length),
-                        _posterWrap([for (final m in _movies) MoviePoster(m, section: _movieCats[m.categoryId])]),
-                      ],
-                      if (_series.isNotEmpty) ...[
-                        _header('Series', _series.length),
-                        _posterWrap([for (final s in _series) SeriesPoster(s, section: _seriesCats[s.categoryId])]),
                       ],
                     ],
                   ),

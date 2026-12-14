@@ -20,7 +20,7 @@ import '../state/my_list.dart';
 import '../state/subtitle_memory.dart';
 import '../state/watch_history.dart';
 import '../xtream/models.dart';
-import '../ui/catalog.dart' show livePlaylist;
+import '../ui/catalog.dart' show channelForNumber, livePlaylist;
 import '../ui/widgets/focusable.dart';
 import '../ui/widgets/tv_text_field.dart';
 import 'android_video_surface.dart';
@@ -287,6 +287,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _player.dispose();
     _rootFocus.dispose();
     _retryFocus.dispose();
+    _panelScope.dispose();
     _coverTimer?.cancel();
     _playFocus.dispose();
     _backFocus.dispose();
@@ -343,8 +344,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _cover = true;
     _coverPos = null;
     _coverTimer?.cancel();
-    // Never stay black for long (audio-only streams, no position updates).
-    _coverTimer = Timer(const Duration(seconds: 8), _uncover);
   }
 
   void _uncover() {
@@ -356,9 +355,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _onPosition(Duration p) {
     if (_cover) {
-      // Time moving on = frames are being shown.
+      // Time moving on with a picture = frames are being shown. Audio-only
+      // streams (radio) never have one: they stay on black.
       final first = _coverPos ??= p;
-      if ((p - first).abs() > const Duration(milliseconds: 300)) _uncover();
+      final hasPicture = (_player.state.width ?? 0) > 0;
+      if (hasPicture && (p - first).abs() > const Duration(milliseconds: 300)) _uncover();
     }
     setState(() => _pos = p);
     if (_item.isLive && _retries > 0 && p > const Duration(seconds: 20)) _retries = 0;
@@ -620,17 +621,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (n != null) _jumpToNumber(n);
   }
 
-  void _jumpToNumber(int n) {
-    final numbers = context.read<ChannelNumbers>();
-    final ch = numbers.channelFor(n);
+  Future<void> _jumpToNumber(int n) async {
     final client = context.read<AppState>().client;
-    if (ch == null || client == null) {
-      _showToast('No hay ningún canal en el $n');
+    final found = await channelForNumber(context, n);
+    if (!mounted) return;
+    if (found == null || client == null) {
+      _showToast('No hay ningún canal con el número $n');
       return;
     }
-    final list = livePlaylist(client, _settings, numbers.channels);
-    final i = list.indexWhere((p) => p.id == 'l:${ch.id}');
-    if (i >= 0) _go(list, i);
+    final (channels, i) = found;
+    _go(livePlaylist(client, _settings, channels), i);
   }
 
   int? _digitOf(LogicalKeyboardKey k) {
@@ -1008,17 +1008,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return KeyEventResult.handled;
   }
 
+  /// The control that opened the panel: the remote goes back to it on close
+  /// (it went to Pause, and the next →+OK changed channel by surprise).
+  FocusNode? _panelOpener;
+  final _panelScope = FocusScopeNode(debugLabel: 'player-panel');
+
   void _openPanel(_Panel p) {
     _hideTimer?.cancel();
+    final f = FocusManager.instance.primaryFocus;
+    if (_panel == _Panel.none && f != null && !_panelScope.descendants.contains(f)) _panelOpener = f;
     setState(() {
       _overlay = true;
       _panel = p;
+    });
+    // Panels without a preselected row (one audio track…) left the focus on
+    // the panel itself, invisible: put it on the first row.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pf = FocusManager.instance.primaryFocus;
+      if (!mounted || (pf != null && pf != _panelScope && _panelScope.descendants.contains(pf))) return;
+      _panelScope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull?.requestFocus();
     });
   }
 
   void _closePanel() {
     setState(() => _panel = _Panel.none);
-    _showOverlay();
+    _showOverlay(focusButtons: false);
+    final back = _panelOpener;
+    _panelOpener = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      (back != null && back.context != null && back.context!.mounted ? back : _playFocus).requestFocus();
+    });
   }
 
   void _back() {
@@ -1785,6 +1805,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             padding: const EdgeInsets.all(20),
             child: FocusTraversalGroup(
               child: FocusScope(
+                node: _panelScope,
                 autofocus: true,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1792,7 +1813,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     Row(
                       children: [
                         Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
-                        IconButton(onPressed: _back, icon: const Icon(Icons.close)),
+                        // Mouse only: Back closes it from the remote.
+                        ExcludeFocus(
+                          child: IconButton(onPressed: _back, icon: const Icon(Icons.close)),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 8),

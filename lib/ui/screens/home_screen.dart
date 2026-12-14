@@ -136,19 +136,19 @@ class _HomeScreenState extends State<HomeScreen> {
     return KeyEventResult.handled;
   }
 
-  void _goToNumber() {
+  Future<void> _goToNumber() async {
     final n = int.tryParse(_numBuf);
     setState(() => _numBuf = '');
     if (n == null) return;
-    final numbers = context.read<ChannelNumbers>();
     final app = context.read<AppState>();
-    final ch = numbers.channelFor(n);
-    if (ch == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No hay ningún canal en el $n')));
+    final found = await channelForNumber(context, n);
+    if (!mounted) return;
+    if (found == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No hay ningún canal con el número $n')));
       return;
     }
-    final list = numbers.channels;
-    openPlayer(context, livePlaylist(app.client!, app.settings, list), list.indexWhere((c) => c.id == ch.id));
+    final (list, i) = found;
+    openPlayer(context, livePlaylist(app.client!, app.settings, list), i);
   }
 
   @override

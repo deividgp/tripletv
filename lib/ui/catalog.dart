@@ -7,6 +7,7 @@ import '../core/title_utils.dart';
 import '../player/play_item.dart';
 import '../player/player_screen.dart';
 import '../state/app_state.dart';
+import '../state/catalog_index.dart';
 import '../state/channel_numbers.dart';
 import '../state/epg_service.dart';
 import '../state/my_list.dart';
@@ -36,6 +37,24 @@ List<PlayItem> livePlaylist(XtreamClient client, AppSettings s, List<LiveChannel
       ),
     ),
 ];
+
+/// The channel typed on the remote: "Mis números" first, then the provider's
+/// own number (the grey one in the list), zapping then within its category.
+/// Null when no channel has it.
+Future<(List<LiveChannel>, int)?> channelForNumber(BuildContext context, int n) async {
+  final numbers = context.read<ChannelNumbers>();
+  final mine = numbers.channelFor(n);
+  if (mine != null) {
+    final list = numbers.channels;
+    final i = list.indexWhere((c) => c.id == mine.id);
+    if (i >= 0) return (list, i);
+  }
+  final all = (await context.read<CatalogIndex>().live()).items;
+  final ch = all.where((c) => c.number == n).firstOrNull;
+  if (ch == null) return null;
+  final list = all.where((c) => c.categoryId == ch.categoryId).toList();
+  return (list, list.indexWhere((c) => c.id == ch.id));
+}
 
 PlayItem moviePlayItem(XtreamClient client, VodInfo info, {String? imdbId}) {
   final url = client.movieUrl(info.streamId, info.extension);
