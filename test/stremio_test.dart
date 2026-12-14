@@ -135,4 +135,44 @@ void main() {
     }
     expect(langMatches('pob', 'es'), isFalse);
   });
+
+  test('no Spanish subtitles but English ones: translations offered with DeepL set up', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((req) async {
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(
+        jsonEncode(
+          req.uri.path == '/manifest.json'
+              ? {'id': 't.subs', 'name': 'Subs', 'version': '1', 'resources': ['subtitles'], 'types': ['series'], 'idPrefixes': ['tt']}
+              : {
+                  'subtitles': [
+                    {'id': '1', 'url': 'http://x/en.srt', 'lang': 'eng'},
+                  ],
+                },
+        ),
+      );
+      await req.response.close();
+    });
+    SharedPreferences.setMockInitialValues({});
+    final mgr = AddonManager(await SharedPreferences.getInstance(), () => 'test');
+    await mgr.load();
+    // Only the fake addon and DeepL take part.
+    for (final a in mgr.addons) {
+      await mgr.setEnabled(a, a.id == 'builtin.deepl');
+    }
+    await mgr.installRemote('http://127.0.0.1:${server.port}/manifest.json');
+    const ep = ContentInfo(kind: ContentKind.episode, title: 'X', imdbId: 'tt1', season: 1, episode: 1, streamUrl: '');
+
+    var out = await mgr.search(const SubtitleQuery(ep, ['es']));
+    expect(out.results, isEmpty, reason: 'no key: only Spanish is asked for, and there is none');
+
+    await mgr.setSetting('builtin.deepl', 'apiKey', 'test:fx');
+    out = await mgr.search(const SubtitleQuery(ep, ['es']));
+    final tr = out.results.where((r) => r.addonName == 'DeepL').toList();
+    expect(tr, hasLength(1));
+    expect(tr.single.language, 'es');
+    expect(tr.single.name, contains('traducido del inglés'));
+    expect(out.results.map((r) => r.addonName), ['DeepL', 'Subs'], reason: 'translation first, original after');
+  });
 }

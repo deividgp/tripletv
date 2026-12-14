@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/lang.dart';
 import 'addon.dart';
+import '../core/subtitle_translate.dart';
+import 'builtin/deepl_addon.dart';
 import 'builtin/mdblist_addon.dart';
 import 'builtin/omdb_addon.dart';
 import 'builtin/opensubtitles_org_addon.dart';
@@ -109,6 +111,7 @@ class AddonManager extends ChangeNotifier implements AddonHost {
     _register(OpenSubtitlesOrgAddon());
     _register(SkipIntroAddon());
     _register(SimilarAddon());
+    _register(DeepLAddon());
     // Remote addons start from the cached manifest; refreshed in background.
     final store = _remoteStore;
     for (final e in store.entries) {
@@ -235,17 +238,53 @@ class AddonManager extends ChangeNotifier implements AddonHost {
   Future<SearchOutcome> search(SubtitleQuery q) async {
     final results = <SubtitleResult>[];
     final errors = <String, String>{};
+    // With a translator, English is asked for too: it is what gets translated
+    // when nothing exists in the user's language.
+    final translator = _addons.where(isActive).whereType<SubtitleTranslator>().isNotEmpty;
+    final asked = translator && !q.languages.any((l) => langMatches('en', l))
+        ? SubtitleQuery(q.content, [...q.languages, 'en'])
+        : q;
     await Future.wait(
       _providersFor(q.content).map((p) async {
         try {
-          results.addAll(await p.searchSubtitles(q));
+          results.addAll(await p.searchSubtitles(asked));
         } catch (e) {
           errors[(p as Addon).name] = e.toString();
         }
       }),
     );
     rank(results, q.languages);
+    results.insertAll(0, _translations(results, q.languages)); // in your language: first
     return SearchOutcome(results, errors);
+  }
+
+  /// Nothing in the first preferred language but a translator is set up: the
+  /// best subtitles in English (or the next preferred language) offered
+  /// translated. Their ref carries the original result.
+  List<SubtitleResult> _translations(List<SubtitleResult> found, List<String> langs) {
+    if (langs.isEmpty) return const [];
+    final translator = _addons.where(isActive).whereType<SubtitleTranslator>().firstOrNull;
+    if (translator == null) return const [];
+    final target = langs.first;
+    if (found.any((r) => langMatches(r.language, target))) return const [];
+    final sources = [...langs.skip(1), 'en'];
+    for (final src in sources) {
+      final picks = found.where((r) => langMatches(r.language, src)).take(3).toList();
+      if (picks.isEmpty) continue;
+      final t = translator as Addon;
+      return [
+        for (final r in picks)
+          SubtitleResult(
+            addonId: t.id,
+            addonName: 'DeepL',
+            ref: jsonEncode({'a': r.addonId, 'r': r.ref, 'n': r.name, 'l': r.language, 'h': r.hashMatch}),
+            language: target,
+            name: '${r.name} · traducido del ${langName(r.language).toLowerCase()} (automático)',
+            hashMatch: r.hashMatch,
+          ),
+      ];
+    }
+    return const [];
   }
 
   /// Exact hash matches first, then language preference, then popularity.
@@ -283,6 +322,32 @@ class AddonManager extends ChangeNotifier implements AddonHost {
     return kept;
   }
 
+  /// Downloads the original of a translated result and translates it.
+  Future<File> _translated(SubtitleResult r, SubtitleTranslator t) async {
+    final o = jsonDecode(r.ref) as Map<String, dynamic>;
+    final original = SubtitleResult(
+      addonId: o['a'] as String,
+      addonName: '',
+      ref: o['r'] as String,
+      language: o['l'] as String,
+      name: o['n'] as String,
+      hashMatch: o['h'] == true,
+    );
+    final file = await download(original);
+    final bytes = await file.readAsBytes();
+    final content = utf8.decode(bytes, allowMalformed: true);
+    final out = await translateSubtitle(
+      content,
+      (texts) => t.translate(texts, source: original.language, target: r.language),
+    );
+    if (out == null) throw AddonException('Ese subtítulo no se puede traducir (formato ASS/SSA)');
+    final tmp = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}tr_${DateTime.now().microsecondsSinceEpoch}.srt',
+    );
+    await tmp.writeAsString(out);
+    return tmp;
+  }
+
   /// Keeps the download cache bounded (newest 300 files).
   void _pruneDownloads(Directory dir) {
     try {
@@ -295,6 +360,8 @@ class AddonManager extends ChangeNotifier implements AddonHost {
   }
 
   Future<File> _downloadFresh(SubtitleResult r) async {
+    final translator = _addons.where((a) => a.id == r.addonId).firstOrNull;
+    if (translator is SubtitleTranslator) return _translated(r, translator as SubtitleTranslator);
     final p = _addons.firstWhere((a) => a.id == r.addonId) as SubtitleProvider;
     final f = await p.downloadSubtitle(r);
     var bytes = f.bytes;
