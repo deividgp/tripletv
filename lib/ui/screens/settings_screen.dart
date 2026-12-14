@@ -258,8 +258,11 @@ Future<List<String>?> pickLanguages(BuildContext context, String title, List<Str
             height: 480,
             child: ListView(
               children: [
-                for (final l in kLanguages)
+                for (final (i, l) in kLanguages.indexed)
                   CheckboxListTile(
+                    // The remote starts on the top choice (nothing was focused,
+                    // and the first ↓ landed on a random language).
+                    autofocus: current.isEmpty ? i == 0 : l.code1 == current.first,
                     value: sel.contains(l.code1),
                     title: Text(l.name),
                     secondary: sel.contains(l.code1) ? Text('${sel.indexOf(l.code1) + 1}') : null,

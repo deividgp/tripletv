@@ -241,8 +241,9 @@ class _ContentFilterScreenState extends State<ContentFilterScreen> {
             height: 420,
             child: ListView(
               children: [
-                for (final p in all)
+                for (final (i, p) in all.indexed)
                   CheckboxListTile(
+                    autofocus: i == 0, // the remote starts on the list
                     value: keep.contains(p),
                     title: Text('$p  (${_prefixes![p]} categorías)'),
                     onChanged: (v) => setState(() => v! ? keep.add(p) : keep.remove(p)),
@@ -283,6 +284,7 @@ Future<void> manageCategories(BuildContext context, CatalogKind kind, Future<Lis
               child: Column(
                 children: [
                   TvTextField(
+                    autofocus: true,
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search),
                       hintText: 'Filtrar',
