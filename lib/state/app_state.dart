@@ -13,7 +13,7 @@ import '../xtream/xtream_client.dart';
 const kAppName = 'TripleTV';
 
 /// Must match `version:` in pubspec.yaml (checked by test/version_test.dart).
-const kAppVersion = '1.0.5';
+const kAppVersion = '1.0.6';
 
 class AppSettings {
   /// Preferred audio languages, in order (ISO 639-1).
