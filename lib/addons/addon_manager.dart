@@ -63,6 +63,17 @@ class AddonManager extends ChangeNotifier implements AddonHost {
 
   bool isEnabled(Addon a) => prefs.getBool('addon.${a.id}.enabled') ?? true;
 
+  /// Stremio sources and catalogs (lib/stremio). Off: nothing of it shows and
+  /// such addons are not asked; subtitles keep working.
+  bool get stremioEnabled => prefs.getBool('stremio.enabled') ?? true;
+  Future<void> setStremioEnabled(bool v) async {
+    await prefs.setBool('stremio.enabled', v);
+    notifyListeners();
+  }
+
+  static bool _declares(Map<String, dynamic> m, String resource) =>
+      (m['resources'] as List? ?? const []).any((r) => r == resource || (r is Map && r['name'] == resource));
+
   /// False when the addon needs an API key that has not been entered.
   bool isConfigured(Addon a) => a.settingDefs.every((d) => d.key != 'apiKey' || a.setting('apiKey').trim().isNotEmpty);
 
@@ -120,8 +131,13 @@ class AddonManager extends ChangeNotifier implements AddonHost {
     final url = StremioAddon.normalizeUrl(rawUrl);
     final m = await StremioAddon.fetchManifest(http, url);
     final addon = StremioAddon(url, m);
-    if (!addon.providesSubtitles) {
-      throw AddonException('Este addon no ofrece subtítulos, que es lo único que TripleTV usa por ahora');
+    final usable = addon.providesSubtitles || (stremioEnabled && ['stream', 'catalog'].any((r) => _declares(m, r)));
+    if (!usable) {
+      throw AddonException(
+        stremioEnabled
+            ? 'Este addon no ofrece subtítulos, fuentes ni catálogos'
+            : 'Este addon no ofrece subtítulos (las fuentes y catálogos Stremio están desactivados)',
+      );
     }
     _register(addon);
     await _saveRemoteStore(_remoteStore..[url] = m);
@@ -252,7 +268,9 @@ class AddonManager extends ChangeNotifier implements AddonHost {
   /// The same result is only downloaded once (quota-limited APIs): later
   /// requests get the stored file.
   Future<File> download(SubtitleResult r) async {
-    final dir = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}subtitle_downloads');
+    final dir = Directory(
+      '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}subtitle_downloads',
+    );
     await dir.create(recursive: true);
     final key = sha1.convert(utf8.encode('${r.addonId}|${r.ref}')).toString().substring(0, 20);
     for (final f in dir.listSync().whereType<File>()) {

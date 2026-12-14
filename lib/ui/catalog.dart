@@ -14,6 +14,7 @@ import '../state/my_list.dart';
 import '../state/watch_history.dart';
 import '../xtream/models.dart';
 import '../xtream/xtream_client.dart';
+import '../stremio/sources_dialog.dart';
 import 'screens/movie_detail_screen.dart';
 import 'screens/series_detail_screen.dart';
 import 'widgets/browse_pane.dart';
@@ -138,10 +139,25 @@ Future<(List<PlayItem>, int)> _withSeries(BuildContext context, List<PlayItem> p
   }
 }
 
+/// "Otras fuentes" from a detail screen: pick a Stremio source and play it
+/// (progress is shared with the list's copy of the title).
+Future<void> playOtherSource(BuildContext context, PlayItem item) async {
+  final s = await pickSource(context, item);
+  if (s == null || !context.mounted) return;
+  await openPlayer(context, [withSource(item, s)], 0);
+}
+
 /// Opens the player; offers to resume when there is saved progress.
 Future<void> openPlayer(BuildContext context, List<PlayItem> playlist, int index) async {
   (playlist, index) = await _withSeries(context, playlist, index);
   if (!context.mounted) return;
+  // A title that only came from a Stremio source: its old link has expired,
+  // choose a source again.
+  if (playlist[index].fromSource && playlist[index].listUrl == null) {
+    final s = await pickSource(context, playlist[index]);
+    if (s == null || !context.mounted) return;
+    playlist = [...playlist]..[index] = withSource(playlist[index], s);
+  }
   final resume = context.read<WatchHistory>().resumePoint(playlist[index].id);
   Duration? start;
   if (resume != null) {

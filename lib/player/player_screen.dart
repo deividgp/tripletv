@@ -23,6 +23,8 @@ import '../xtream/models.dart';
 import '../ui/catalog.dart' show channelForNumber, livePlaylist;
 import '../ui/widgets/focusable.dart';
 import '../ui/widgets/tv_text_field.dart';
+import '../stremio/sources_dialog.dart';
+import '../stremio/stremio.dart';
 import 'android_video_surface.dart';
 import 'play_item.dart';
 import 'subtitle_search_panel.dart';
@@ -344,7 +346,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final proxy = Vpn.instance.proxy;
     final native = _player.platform;
     if (native is NativePlayer) await native.setProperty('http-proxy', proxy == null ? '' : 'http://$proxy');
-    await _player.open(Media(_rebased(_item.url), httpHeaders: {'User-Agent': _settings.userAgent}, start: from));
+    await _player.open(
+      Media(_rebased(_item.url), httpHeaders: {'User-Agent': _settings.userAgent, ...?_item.headers}, start: from),
+    );
   }
 
   void _coverVideo() {
@@ -529,6 +533,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (secret != null && secret.length >= 3) t = t.replaceAll(secret, '…');
     }
     return t.replaceAll(RegExp(r'\?[^\s]*password=[^\s&]*'), '');
+  }
+
+  /// The list's link failed (or the user wants another): pick a Stremio
+  /// source for this title and play it in its place.
+  Future<void> _otherSource() async {
+    final s = await pickSource(context, _item);
+    if (s == null || !mounted) return;
+    _playlist = [..._playlist]..[_index] = withSource(_item, s);
+    _open(_index, retry: true);
   }
 
   /// [url] on the list's current address: the playlist was built before the
@@ -1384,6 +1397,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
               children: [
                 TextButton(onPressed: _exit, child: const Text('Volver')),
                 const SizedBox(width: 12),
+                if (!_item.isLive && context.read<AddonManager>().hasStreamAddons) ...[
+                  OutlinedButton.icon(
+                    onPressed: _otherSource,
+                    icon: const Icon(Icons.swap_horiz),
+                    label: const Text('Otras fuentes'),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 // The remote lands here: OK retries.
                 FilledButton.icon(
                   focusNode: _retryFocus,

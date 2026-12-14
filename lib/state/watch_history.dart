@@ -120,7 +120,7 @@ class WatchHistory extends ChangeNotifier {
     final watched = completed || ratio >= _watchedRatio || (prev?.watched ?? false) && ratio < 0.05;
     _entries[key] = HistoryEntry(
       profileId: p,
-      item: item,
+      item: item.forHistory(),
       position: watched && ratio >= _watchedRatio ? Duration.zero : position,
       duration: duration,
       watched: watched,
