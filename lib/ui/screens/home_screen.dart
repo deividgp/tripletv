@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../addons/addon_manager.dart';
+import '../../stremio/explore_screen.dart';
+import '../../stremio/catalogs.dart';
 import '../../addons/ratings_service.dart';
 import '../../state/app_state.dart';
 import '../../state/category_pins.dart';
@@ -12,7 +15,6 @@ import '../../state/content_filter.dart';
 import '../../state/my_list.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
-import '../widgets/brand.dart';
 import '../widgets/browse_pane.dart';
 import '../widgets/update_dialog.dart';
 import 'content_filter_screen.dart';
@@ -23,7 +25,7 @@ import 'my_list_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 
-enum HomeTab { feed, search, live, guide, movies, series, myList, history, settings }
+enum HomeTab { feed, search, live, guide, movies, series, explore, myList, history, settings }
 
 /// The side menu, top to bottom: search first (as on Google TV), then what is
 /// used every day; configuration (addons included) lives in Ajustes.
@@ -34,12 +36,15 @@ const _destinations = [
   (HomeTab.guide, Icons.view_timeline_outlined, 'Guía'),
   (HomeTab.movies, Icons.movie, 'Películas'),
   (HomeTab.series, Icons.video_library, 'Series'),
+  (HomeTab.explore, Icons.explore_outlined, 'Explorar'),
   (HomeTab.myList, Icons.bookmarks, 'Mi lista'),
   (HomeTab.history, Icons.history, 'Historial'),
   (HomeTab.settings, Icons.settings, 'Ajustes'),
 ];
 
-int _railIndex(HomeTab t) => _destinations.indexWhere((d) => d.$1 == t);
+/// The menu as shown: Explorar only with Stremio catalogs (lib/stremio).
+List<(HomeTab, IconData, String)> _visibleDestinations(bool explore) =>
+    _destinations.where((d) => d.$1 != HomeTab.explore || explore).toList();
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -50,6 +55,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   HomeTab _tab = HomeTab.feed;
+  List<(HomeTab, IconData, String)> _dests = _visibleDestinations(false);
+  int _railIndex(HomeTab t) => _dests.indexWhere((d) => d.$1 == t);
   DateTime? _lastBack;
   String _numBuf = '';
   Timer? _numTimer;
@@ -153,6 +160,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _dests = _visibleDestinations(context.watch<AddonManager>().stremioCatalogs.isNotEmpty);
+    if (_railIndex(_tab) < 0) _tab = HomeTab.feed; // Explorar switched off while open
+
     final app = context.watch<AppState>();
     final client = app.client!;
     final ratings = context.read<RatingsService>();
@@ -225,6 +235,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         itemBuilder: (context, v, _, _) => MoviePoster(v),
       ),
+      HomeTab.explore => const ExploreScreen(),
       HomeTab.series => BrowsePane<SeriesItem>(
         key: ValueKey('series$v'),
         loadCategories: () async => filter.categories(CatalogKind.series, await client.seriesCategories()),
@@ -285,19 +296,31 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Focus(
                               focusNode: _railNode,
                               child: FocusTraversalGroup(
-                                child: NavigationRail(
-                                  selectedIndex: _railIndex(_tab),
-                                  onDestinationSelected: (i) => setState(() => _tab = _destinations[i].$1),
-                                  labelType: NavigationRailLabelType.all,
-                                  minWidth: 84,
-                                  leading: const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 12),
-                                    child: TripleLogo(size: 48),
+                                child: Theme(
+                                  // The remote's focus (white) must not look like the
+                                  // section you are in (accent colour).
+                                  data: Theme.of(context).copyWith(
+                                    focusColor: Colors.white.withValues(alpha: 0.30),
+                                    navigationRailTheme: Theme.of(context).navigationRailTheme.copyWith(
+                                      indicatorColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.28),
+                                    ),
                                   ),
-                                  destinations: [
-                                    for (final d in _destinations)
-                                      NavigationRailDestination(icon: Icon(d.$2), label: Text(d.$3)),
-                                  ],
+                                  child: NavigationRail(
+                                    selectedIndex: _railIndex(_tab),
+                                    onDestinationSelected: (i) => setState(() => _tab = _dests[i].$1),
+                                    labelType: NavigationRailLabelType.all,
+                                    minWidth: 84,
+                                    // No logo here: Inicio shows it, and 10 entries need the room.
+                                    destinations: [
+                                      for (final d in _dests)
+                                        // Tighter rows: 10 entries fit a 720 p TV screen.
+                                        NavigationRailDestination(
+                                          icon: Icon(d.$2),
+                                          label: Text(d.$3),
+                                          padding: const EdgeInsets.symmetric(vertical: 0),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),

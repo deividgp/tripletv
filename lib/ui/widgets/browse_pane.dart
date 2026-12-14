@@ -595,6 +595,7 @@ class PosterCard extends StatelessWidget {
 
   /// Where it comes from (the list's category), e.g. in search results.
   final String? section;
+  final bool autofocus;
 
   const PosterCard({
     super.key,
@@ -612,10 +613,12 @@ class PosterCard extends StatelessWidget {
     this.favorite = false,
     this.onLongPress,
     this.section,
+    this.autofocus = false,
   });
 
   @override
   Widget build(BuildContext context) => FocusableCard(
+    autofocus: autofocus,
     onTap: onTap,
     onLongPress: onLongPress,
     child: Column(
