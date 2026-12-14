@@ -33,7 +33,7 @@ void main() {
       expect(langMatches('pob', 'pt-BR'), isTrue);
     });
     test('mpv list', () {
-      expect(mpvLangList(['es', 'en']), 'es,spa,en,eng');
+      expect(mpvLangList(['es', 'en']), 'es,spa,spl,spn,ea,en,eng');
     });
   });
 
