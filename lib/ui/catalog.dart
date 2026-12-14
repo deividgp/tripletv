@@ -188,7 +188,10 @@ List<SortOption<T>> catalogSorts<T>({
 
 class MoviePoster extends StatelessWidget {
   final VodItem item;
-  const MoviePoster(this.item, {super.key});
+
+  /// The category it belongs to, shown under the year (search results).
+  final String? section;
+  const MoviePoster(this.item, {super.key, this.section});
 
   @override
   Widget build(BuildContext context) {
@@ -209,6 +212,7 @@ class MoviePoster extends StatelessWidget {
       later: list.contains(ListKind.later, id),
       favorite: list.contains(ListKind.favorites, id),
       onLongPress: () => movieMenu(context, item),
+      section: section,
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MovieDetailScreen(item: item))),
     );
   }
@@ -216,7 +220,8 @@ class MoviePoster extends StatelessWidget {
 
 class SeriesPoster extends StatelessWidget {
   final SeriesItem item;
-  const SeriesPoster(this.item, {super.key});
+  final String? section;
+  const SeriesPoster(this.item, {super.key, this.section});
 
   @override
   Widget build(BuildContext context) {
@@ -235,6 +240,7 @@ class SeriesPoster extends StatelessWidget {
       later: list.contains(ListKind.later, seriesKey(item)),
       favorite: list.contains(ListKind.favorites, seriesKey(item)),
       onLongPress: () => seriesMenu(context, item),
+      section: section,
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SeriesDetailScreen(item: item))),
     );
   }
@@ -243,7 +249,10 @@ class SeriesPoster extends StatelessWidget {
 class ChannelTile extends StatelessWidget {
   final LiveChannel channel;
   final VoidCallback onTap;
-  const ChannelTile({super.key, required this.channel, required this.onTap});
+
+  /// The category it belongs to (search results).
+  final String? section;
+  const ChannelTile({super.key, required this.channel, required this.onTap, this.section});
 
   @override
   Widget build(BuildContext context) {
@@ -297,6 +306,19 @@ class ChannelTile extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (section != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12, right: 12),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 260),
+                        child: Text(
+                          section!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.primary),
+                        ),
+                      ),
+                    ),
                   if (fav)
                     const Padding(
                       padding: EdgeInsets.only(right: 12),

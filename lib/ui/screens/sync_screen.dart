@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -242,31 +244,34 @@ class _SyncScreenState extends State<SyncScreen> {
               ],
             ),
           ),
-          const SettingsSection('Con archivo'),
-          const SettingsNote(
-            'El archivo NO va cifrado (lleva tus contraseñas): guárdalo en un sitio tuyo. Si lo dejas en una carpeta '
-            'de OneDrive o Google Drive, te sirve también de copia de seguridad.',
-          ),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: _export,
-                  icon: const Icon(Icons.save_alt),
-                  label: const Text('Exportar a archivo'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _import,
-                  icon: const Icon(Icons.file_open),
-                  label: const Text('Importar archivo'),
-                ),
-              ],
+          // Android TV has no file picker to save or open one.
+          if (!Platform.isAndroid) ...[
+            const SettingsSection('Con archivo'),
+            const SettingsNote(
+              'El archivo NO va cifrado (lleva tus contraseñas): guárdalo en un sitio tuyo. Si lo dejas en una carpeta '
+              'de OneDrive o Google Drive, te sirve también de copia de seguridad.',
             ),
-          ),
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _export,
+                    icon: const Icon(Icons.save_alt),
+                    label: const Text('Exportar a archivo'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _import,
+                    icon: const Icon(Icons.file_open),
+                    label: const Text('Importar archivo'),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

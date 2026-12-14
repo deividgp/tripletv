@@ -173,8 +173,12 @@ class _HomeScreenState extends State<HomeScreen> {
         key: ValueKey('${guide ? 'guide' : 'live'}$v'),
         grid: false,
         loadCategories: () async => filter.categories(CatalogKind.live, await client.liveCategories()),
-        loadItems: (id) async =>
-            filter.items(CatalogKind.live, await client.liveChannels(id), (c) => c.name, (c) => c.categoryId),
+        loadItems: (id) async => await filter.itemsAsync(
+          CatalogKind.live,
+          await client.liveChannels(id),
+          (c) => c.name,
+          (c) => c.categoryId,
+        ),
         onManageCategories: guide ? null : () => manageCategories(context, CatalogKind.live, client.liveCategories),
         pins: pins,
         kind: CatalogKind.live,
@@ -198,7 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
         key: ValueKey('vod$v'),
         loadCategories: () async => filter.categories(CatalogKind.movies, await client.vodCategories()),
         loadItems: (id) async =>
-            filter.items(CatalogKind.movies, await client.vodItems(id), (m) => m.name, (m) => m.categoryId),
+            await filter.itemsAsync(CatalogKind.movies, await client.vodItems(id), (m) => m.name, (m) => m.categoryId),
         onManageCategories: () => manageCategories(context, CatalogKind.movies, client.vodCategories),
         pins: pins,
         kind: CatalogKind.movies,
@@ -224,8 +228,12 @@ class _HomeScreenState extends State<HomeScreen> {
       HomeTab.series => BrowsePane<SeriesItem>(
         key: ValueKey('series$v'),
         loadCategories: () async => filter.categories(CatalogKind.series, await client.seriesCategories()),
-        loadItems: (id) async =>
-            filter.items(CatalogKind.series, await client.seriesItems(id), (s) => s.name, (s) => s.categoryId),
+        loadItems: (id) async => await filter.itemsAsync(
+          CatalogKind.series,
+          await client.seriesItems(id),
+          (s) => s.name,
+          (s) => s.categoryId,
+        ),
         onManageCategories: () => manageCategories(context, CatalogKind.series, client.seriesCategories),
         pins: pins,
         kind: CatalogKind.series,

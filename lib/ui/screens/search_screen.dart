@@ -31,6 +31,24 @@ class _SearchScreenState extends State<SearchScreen> {
   List<VodItem> _movies = [];
   List<SeriesItem> _series = [];
 
+  /// Category id → name per catalogue, to say where each result comes from.
+  Map<String, String> _liveCats = const {}, _movieCats = const {}, _seriesCats = const {};
+
+  Future<void> _loadCategories() async {
+    final c = context.read<AppState>().client;
+    if (c == null) return;
+    Map<String, String> m(List<Category> l) => {for (final x in l) x.id: x.name};
+    try {
+      final r = await Future.wait([c.liveCategories(), c.vodCategories(), c.seriesCategories()]);
+      if (!mounted) return;
+      setState(() {
+        _liveCats = m(r[0]);
+        _movieCats = m(r[1]);
+        _seriesCats = m(r[2]);
+      });
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
@@ -48,6 +66,7 @@ class _SearchScreenState extends State<SearchScreen> {
     super.initState();
     // Build the indexes while the user types the first letters.
     context.read<CatalogIndex>().warm();
+    _loadCategories();
   }
 
   Future<void> _run() async {
@@ -150,17 +169,18 @@ class _SearchScreenState extends State<SearchScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 3),
                             child: ChannelTile(
                               channel: c,
+                              section: _liveCats[c.categoryId],
                               onTap: () => openPlayer(context, livePlaylist(app.client!, app.settings, _live), i),
                             ),
                           ),
                       ],
                       if (_movies.isNotEmpty) ...[
                         _header('Películas', _movies.length),
-                        _posterWrap([for (final m in _movies) MoviePoster(m)]),
+                        _posterWrap([for (final m in _movies) MoviePoster(m, section: _movieCats[m.categoryId])]),
                       ],
                       if (_series.isNotEmpty) ...[
                         _header('Series', _series.length),
-                        _posterWrap([for (final s in _series) SeriesPoster(s)]),
+                        _posterWrap([for (final s in _series) SeriesPoster(s, section: _seriesCats[s.categoryId])]),
                       ],
                     ],
                   ),
@@ -177,7 +197,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// One horizontal row per section: only the visible posters are built.
   Widget _posterWrap(List<Widget> cards) => SizedBox(
-    height: 300,
+    height: 330,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
       itemCount: cards.length,

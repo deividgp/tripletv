@@ -88,7 +88,7 @@ class CatalogIndex extends ChangeNotifier {
   }
 
   Future<IndexedCatalog<LiveChannel>> live() => _live ??= _guard(() async {
-    final all = filter.items(
+    final all = await filter.itemsAsync(
       CatalogKind.live,
       await app.client!.liveChannels(null),
       (c) => c.name,
@@ -98,12 +98,17 @@ class CatalogIndex extends ChangeNotifier {
   }, () => _live = null);
 
   Future<IndexedCatalog<VodItem>> movies() => _movies ??= _guard(() async {
-    final all = filter.items(CatalogKind.movies, await app.client!.vodItems(null), (m) => m.name, (m) => m.categoryId);
+    final all = await filter.itemsAsync(
+      CatalogKind.movies,
+      await app.client!.vodItems(null),
+      (m) => m.name,
+      (m) => m.categoryId,
+    );
     return buildIndex(all, (m) => m.name, (m) => m.tmdbId, (m) => m.year);
   }, () => _movies = null);
 
   Future<IndexedCatalog<SeriesItem>> series() => _series ??= _guard(() async {
-    final all = filter.items(
+    final all = await filter.itemsAsync(
       CatalogKind.series,
       await app.client!.seriesItems(null),
       (s) => s.name,
@@ -134,6 +139,8 @@ class CatalogIndex extends ChangeNotifier {
     final byTmdb = <String, int>{};
     final years = List<int?>.filled(items.length, null);
     for (var i = 0; i < items.length; i++) {
+      // Breathe every few thousand: this runs on the UI isolate.
+      if (i % 4000 == 3999) await Future<void>.delayed(Duration.zero);
       if (p.keys[i].isNotEmpty) byTitle.putIfAbsent(p.keys[i], () => []).add(i);
       final t = tmdb(items[i]);
       if (t != null) byTmdb.putIfAbsent(t, () => i);

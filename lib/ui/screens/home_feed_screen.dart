@@ -24,6 +24,30 @@ class HomeFeedScreen extends StatefulWidget {
 class _HomeFeedScreenState extends State<HomeFeedScreen> {
   late Future<(IndexedCatalog<VodItem>, IndexedCatalog<SeriesItem>)> _catalog;
   bool _askedRatings = false;
+  bool _focused = false;
+
+  /// With no "Seguir viendo" or favourite channels nothing had the initial
+  /// focus, and the first arrow landed on whatever card geometry picked: put it
+  /// on the first card of the feed once there is one.
+  void _ensureFocus() {
+    if (_focused || !mounted) return;
+    final f = FocusManager.instance.primaryFocus;
+    final scope = FocusScope.of(context);
+    // Something real on this screen already has it (a card, the side
+    // menu…): leave it. Right after connecting it is still on the previous
+    // screen's card, which does not count.
+    final route = ModalRoute.of(context);
+    final fc = f?.context;
+    if (f != null && f is! FocusScopeNode && fc != null && fc.mounted && ModalRoute.of(fc) == route) {
+      _focused = true;
+      return;
+    }
+    final first = scope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull;
+    if (first != null) {
+      _focused = true;
+      first.requestFocus();
+    }
+  }
 
   @override
   void initState() {
@@ -35,9 +59,36 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   static Future<(IndexedCatalog<VodItem>, IndexedCatalog<SeriesItem>)> _load(CatalogIndex index) async =>
       (await index.movies(), await index.series());
 
+  /// The [n] most recently added, newest first. One pass keeping the best n
+  /// (sorting the whole catalogue, tens of thousands of titles, froze the TV
+  /// for ~0.8 s), and computed once per catalogue: the feed rebuilds on every
+  /// progress save of the player running above it.
   static List<T> _recent<T>(List<T> all, DateTime? Function(T) added, int n) {
-    final withDate = all.where((e) => added(e) != null).toList()..sort((a, b) => added(b)!.compareTo(added(a)!));
-    return withDate.take(n).toList();
+    final top = <(int, T)>[]; // ascending by date; top.first is the oldest kept
+    for (final e in all) {
+      final d = added(e);
+      if (d == null) continue;
+      final t = d.millisecondsSinceEpoch;
+      if (top.length == n && t <= top.first.$1) continue;
+      // Insert in order (n is small).
+      var i = top.length;
+      while (i > 0 && top[i - 1].$1 > t) {
+        i--;
+      }
+      top.insert(i, (t, e));
+      if (top.length > n) top.removeAt(0);
+    }
+    return [for (final x in top.reversed) x.$2];
+  }
+
+  final _recentCache = Expando<List<Object?>>();
+
+  List<T> _recentOnce<T>(List<T> all, DateTime? Function(T) added, int n) {
+    final cached = _recentCache[all];
+    if (cached != null) return cached.cast<T>();
+    final r = _recent<T>(all, added, n);
+    _recentCache[all] = r;
+    return r;
   }
 
   @override
@@ -48,7 +99,13 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     final ratings = context.watch<RatingsService>();
     final app = context.read<AppState>();
 
-    final resume = history.entries.where((e) => !e.item.isLive && e.inProgress).take(20).toList();
+    // One card per series: its most recent episode (entries are newest first).
+    final seenSeries = <int>{};
+    final resume = history.entries
+        .where((e) => !e.item.isLive && e.inProgress)
+        .where((e) => e.item.seriesId == null || seenSeries.add(e.item.seriesId!))
+        .take(20)
+        .toList();
     final later = myList.items(ListKind.later);
     final favChannels = myList.favoriteChannels;
     final numbered = numbers.channels;
@@ -56,6 +113,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     return FutureBuilder(
       future: _catalog,
       builder: (context, snap) {
+        // Here, not in build(): the catalogue arriving rebuilds only this part.
+        WidgetsBinding.instance.addPostFrameCallback((_) => _ensureFocus());
         final rows = <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(28, 24, 28, 4),
@@ -153,7 +212,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         final data = snap.data;
         if (data != null) {
           final (movies, series) = data;
-          final recentMovies = _recent(movies.items, (m) => m.added, 300);
+          final recentMovies = _recentOnce(movies.items, (m) => m.added, 300);
           if (!_askedRatings && ratings.available) {
             // Ratings of the newest titles, for the "best rated" row (cached for 30 days).
             _askedRatings = true;
@@ -180,7 +239,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               children: [for (final m in recentMovies.take(30)) SizedBox(width: 160, child: MoviePoster(m))],
             ),
           );
-          final recentSeries = _recent(series.items, (s) => s.added, 30);
+          final recentSeries = _recentOnce(series.items, (s) => s.added, 30);
           if (recentSeries.isNotEmpty) {
             rows.add(
               _Row(
@@ -320,3 +379,7 @@ class _Row extends StatelessWidget {
     ],
   );
 }
+
+/// [HomeFeedScreen]'s selection of the newest titles, for tests.
+@visibleForTesting
+List<DateTime> recentForTest(List<DateTime> all, int n) => _HomeFeedScreenState._recent(all, (d) => d, n);

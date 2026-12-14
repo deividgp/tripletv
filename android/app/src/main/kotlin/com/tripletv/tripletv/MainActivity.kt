@@ -14,6 +14,8 @@ import android.os.Looper
 import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.graphics.Color
+import android.widget.FrameLayout
 import android.view.View
 import android.view.ViewGroup
 import io.flutter.embedding.android.FlutterActivity
@@ -140,7 +142,17 @@ private class VideoSurface(context: Context, private val viewId: Int, private va
     private val handler = Handler(Looper.getMainLooper())
     private var ref = 0L
 
-    override fun getView(): View = surfaceView
+    // Until mpv draws its first frame the surface is transparent and showed
+    // whatever Flutter had on screen before (the list, the resume dialog)
+    // under the player's controls: a black layer behind it.
+    private val container = FrameLayout(context).apply {
+        setBackgroundColor(Color.BLACK)
+        isFocusable = false
+        isFocusableInTouchMode = false
+        addView(surfaceView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    override fun getView(): View = container
 
     override fun surfaceCreated(holder: SurfaceHolder) {}
 

@@ -73,6 +73,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _osdBottomKey = GlobalKey();
   final _retryFocus = FocusNode(debugLabel: 'player-retry');
   bool _errorFocused = false;
+
+  /// Android: black over the video until its first frames play. When the
+  /// native video view appears, Android swaps Flutter's layer and the last
+  /// image before it (the list, the resume dialog) stayed frozen on screen
+  /// under the controls until mpv drew.
+  bool _cover = Platform.isAndroid;
+  Duration? _coverPos;
+  Timer? _coverTimer;
   double _subLift = 0;
 
   /// Player options that must be set before the first open().
@@ -135,6 +143,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _playFocus = FocusNode(debugLabel: 'player-play');
   final _backFocus = FocusNode(debugLabel: 'player-back');
   final _sliderFocus = FocusNode(debugLabel: 'player-progress', skipTraversal: true);
+  final _barKey = GlobalKey<_ProgressBarState>();
 
   // History / resume.
   // Read in initState: dispose() cannot look up providers (that threw, so the
@@ -278,6 +287,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _player.dispose();
     _rootFocus.dispose();
     _retryFocus.dispose();
+    _coverTimer?.cancel();
     _playFocus.dispose();
     _backFocus.dispose();
     _sliderFocus.dispose();
@@ -293,6 +303,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (_gen > 0 && !retry) _saveProgress(); // the item we are leaving
     if (!retry) _retries = 0;
     _cancelNext();
+    _coverVideo();
     _gen++;
     setState(() {
       _index = index;
@@ -327,9 +338,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _player.open(Media(_rebased(_item.url), httpHeaders: {'User-Agent': _settings.userAgent}, start: from));
   }
 
+  void _coverVideo() {
+    if (!Platform.isAndroid) return;
+    _cover = true;
+    _coverPos = null;
+    _coverTimer?.cancel();
+    // Never stay black for long (audio-only streams, no position updates).
+    _coverTimer = Timer(const Duration(seconds: 8), _uncover);
+  }
+
+  void _uncover() {
+    _coverTimer?.cancel();
+    if (_cover && mounted) setState(() => _cover = false);
+  }
+
   // --- progress -----------------------------------------------------------
 
   void _onPosition(Duration p) {
+    if (_cover) {
+      // Time moving on = frames are being shown.
+      final first = _coverPos ??= p;
+      if ((p - first).abs() > const Duration(milliseconds: 300)) _uncover();
+    }
     setState(() => _pos = p);
     if (_item.isLive && _retries > 0 && p > const Duration(seconds: 20)) _retries = 0;
     if (_item.isLive || _dur == Duration.zero) return;
@@ -643,6 +673,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } else {
       await _player.seek(d);
     }
+  }
+
+  /// ←/→ with the controls hidden: the same as on the progress bar (move a
+  /// marker, faster while held, one seek when the keys stop). Seeking on every
+  /// press, and on every auto-repeat of a held key, reloaded the video over
+  /// and over with no idea of where it was going.
+  void _scrub(bool forward, {required bool repeat}) {
+    if (_item.isLive || _dur == Duration.zero) return;
+    final shown = _overlay && _barKey.currentState != null;
+    if (!_overlay) setState(() => _overlay = true);
+    _restartHideTimer();
+    void go() {
+      if (!mounted) return;
+      _sliderFocus.requestFocus();
+      _barKey.currentState?.nudge(forward, repeat: repeat);
+    }
+
+    shown ? go() : WidgetsBinding.instance.addPostFrameCallback((_) => go());
   }
 
   void _seek(int seconds) {
@@ -988,7 +1036,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _openPanel(_Panel.subtitles);
     } else if (_panel != _Panel.none) {
       _closePanel();
-    } else if (_overlay && _playing) {
+    } else if (_overlay) {
+      // Paused or not: Back first takes the controls away, then leaves.
       _hideOverlay();
     } else {
       Navigator.of(context).pop();
@@ -1061,10 +1110,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } else if (k == LogicalKeyboardKey.space) {
       _player.playOrPause();
       _showOverlay(focusButtons: false);
-    } else if (k == LogicalKeyboardKey.arrowLeft) {
-      live ? _showOverlay() : _seek(-10);
-    } else if (k == LogicalKeyboardKey.arrowRight) {
-      live ? _showOverlay() : _seek(10);
+    } else if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+      live ? _showOverlay() : _scrub(k == LogicalKeyboardKey.arrowRight, repeat: e is KeyRepeatEvent);
     } else if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.pageUp) {
       live ? _zap(-1) : _showOverlay();
     } else if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.pageDown) {
@@ -1141,6 +1188,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         ),
                       ),
                     ),
+                  if (_cover) const ColoredBox(key: ValueKey('cover'), color: Colors.black),
                   // Keys keep every layer matched to its element when the ones before it come and go (the
                   // spinner flickers on every live buffering): unkeyed, the controls were rebuilt from
                   // scratch and the focused button was lost, so the remote stopped moving between them.
@@ -1420,6 +1468,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       Text(fmt(_pos), style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
                       Expanded(
                         child: _ProgressBar(
+                          key: _barKey,
                           focusNode: _sliderFocus,
                           position: _pos,
                           duration: _dur,
@@ -1899,6 +1948,7 @@ class _ProgressBar extends StatefulWidget {
   final VoidCallback onSelect;
 
   const _ProgressBar({
+    super.key,
     required this.focusNode,
     required this.position,
     required this.duration,
@@ -1922,6 +1972,7 @@ class _ProgressBarState extends State<_ProgressBar> {
   /// Sought, waiting for the player to get there (keeps the knob still).
   Duration? _pending;
   DateTime? _pendingSince;
+  bool _pendingFast = false;
   Timer? _commitTimer;
   DateTime? _holdStart;
   DateTime? _lastRepeat;
@@ -1932,8 +1983,11 @@ class _ProgressBarState extends State<_ProgressBar> {
   void didUpdateWidget(covariant _ProgressBar old) {
     super.didUpdateWidget(old);
     final p = _pending;
+    // A fast (keyframe) seek lands up to a few seconds off the target: accept
+    // that instead of holding the knob for 4 s and then jumping.
+    final near = _pendingFast ? const Duration(seconds: 12) : const Duration(seconds: 3);
     if (p != null &&
-        ((widget.position - p).abs() < const Duration(seconds: 3) ||
+        ((widget.position - p).abs() < near ||
             DateTime.now().difference(_pendingSince!) > const Duration(seconds: 4))) {
       _pending = null;
     }
@@ -1962,6 +2016,10 @@ class _ProgressBarState extends State<_ProgressBar> {
     return 600;
   }
 
+  /// A press (or auto-repeat) of ←/→ that reached the player before the bar
+  /// had the focus.
+  void nudge(bool forward, {required bool repeat}) => _move(forward, repeat: repeat && _holdStart != null);
+
   void _move(bool forward, {required bool repeat}) {
     final now = DateTime.now();
     double secs;
@@ -1986,10 +2044,12 @@ class _ProgressBarState extends State<_ProgressBar> {
     final t = _target;
     if (t == null) return;
     final jump = (t - widget.position).abs();
-    widget.onSeekTo(t, jump > const Duration(minutes: 2));
+    final fast = jump > const Duration(minutes: 2);
+    widget.onSeekTo(t, fast);
     if (!mounted) return;
     setState(() {
       _target = null;
+      _pendingFast = fast;
       _pending = t;
       _pendingSince = DateTime.now();
     });

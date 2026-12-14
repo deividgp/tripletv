@@ -37,7 +37,19 @@ class HistoryScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text('Historial', style: Theme.of(context).textTheme.headlineSmall)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Historial', style: Theme.of(context).textTheme.headlineSmall),
+                    if (entries.isNotEmpty)
+                      const Text(
+                        'Mantén OK sobre uno para marcarlo como visto o quitarlo',
+                        style: TextStyle(color: Colors.white54, fontSize: 14),
+                      ),
+                  ],
+                ),
+              ),
               if (entries.isNotEmpty)
                 OutlinedButton.icon(
                   onPressed: () => _clear(context),
@@ -150,16 +162,25 @@ class _HistoryTile extends StatelessWidget {
               ),
             ),
           ),
-          if (!e.item.isLive)
-            IconButton(
-              tooltip: e.watched ? 'Marcar como no visto' : 'Marcar como visto',
-              icon: Icon(e.watched ? Icons.remove_done : Icons.done_all),
-              onPressed: () => history.markWatched(e.item, !e.watched),
+          // Mouse only: on the remote these are in the long-press menu. As
+          // focus stops, one OK on ✕ removed the entry by surprise.
+          ExcludeFocus(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!e.item.isLive)
+                  IconButton(
+                    tooltip: e.watched ? 'Marcar como no visto' : 'Marcar como visto',
+                    icon: Icon(e.watched ? Icons.remove_done : Icons.done_all, color: Colors.white38),
+                    onPressed: () => history.markWatched(e.item, !e.watched),
+                  ),
+                IconButton(
+                  tooltip: 'Quitar del historial',
+                  icon: const Icon(Icons.close, color: Colors.white38),
+                  onPressed: () => history.remove(e.item.id),
+                ),
+              ],
             ),
-          IconButton(
-            tooltip: 'Quitar del historial',
-            icon: const Icon(Icons.close),
-            onPressed: () => history.remove(e.item.id),
           ),
         ],
       ),

@@ -179,6 +179,25 @@ class ContentFilter extends ChangeNotifier {
     }).toList();
   }
 
+  /// [items] for big lists (a whole catalogue, "Todos"): the same, in slices
+  /// that let the app breathe. In one go, checking every name of tens of
+  /// thousands of titles kept the UI from answering the remote for seconds.
+  Future<List<T>> itemsAsync<T>(
+    CatalogKind kind,
+    List<T> all,
+    String Function(T) name,
+    String? Function(T) categoryId,
+  ) async {
+    if (all.length < 3000) return items(kind, all, name, categoryId);
+    final out = <T>[];
+    for (var start = 0; start < all.length; start += 2000) {
+      final end = start + 2000 < all.length ? start + 2000 : all.length;
+      out.addAll(items(kind, all.sublist(start, end), name, categoryId));
+      await Future<void>.delayed(Duration.zero);
+    }
+    return out;
+  }
+
   Future<void> toggleCategory(CatalogKind kind, String id, bool hide) {
     final map = {
       for (final e in config.hiddenCategories.entries) e.key: {...e.value},

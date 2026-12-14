@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../state/category_pins.dart';
 import '../../state/content_filter.dart' show CatalogKind;
@@ -137,6 +138,33 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
   /// from, not to the one that happens to be at the same height.
   final _catNodes = <String, FocusNode>{};
   final _catsFocus = FocusNode(debugLabel: 'categories', skipTraversal: true, canRequestFocus: false);
+
+  /// The items (grid or list) and the last one the remote was on: → from the
+  /// categories and ↓ from the filter go there. By plain geometry, → from a
+  /// category near the top landed on the "Filtrar" box instead.
+  final _itemsFocus = FocusNode(debugLabel: 'items', skipTraversal: true, canRequestFocus: false);
+  FocusNode? _lastItem;
+
+  void _trackItemFocus() {
+    final f = FocusManager.instance.primaryFocus;
+    if (f != null && f != _itemsFocus && _itemsFocus.descendants.contains(f)) _lastItem = f;
+  }
+
+  bool _toItems() {
+    final last = _lastItem;
+    final target = last != null && last.context != null && _itemsFocus.descendants.contains(last)
+        ? last
+        : _itemsFocus.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull;
+    if (target == null) return false;
+    target.requestFocus();
+    return true;
+  }
+
+  KeyEventResult _arrowTo(KeyEvent e, LogicalKeyboardKey key) {
+    if (e is! KeyDownEvent || e.logicalKey != key) return KeyEventResult.ignored;
+    return _toItems() ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
   String? _lastCategory;
   String? _returnTo;
 
@@ -159,6 +187,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addListener(_trackItemFocus);
     for (final p in widget.pinned) {
       p.listenable.addListener(_onPinnedChanged);
     }
@@ -182,6 +211,8 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
       n.dispose();
     }
     _catsFocus.dispose();
+    FocusManager.instance.removeListener(_trackItemFocus);
+    _itemsFocus.dispose();
     super.dispose();
   }
 
@@ -305,6 +336,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
           width: 300,
           child: Focus(
             focusNode: _catsFocus,
+            onKeyEvent: (_, e) => _arrowTo(e, LogicalKeyboardKey.arrowRight),
             child: FocusTraversalGroup(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -353,56 +385,61 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
             child: FocusTraversalGroup(
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TvTextField(
-                            decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.search),
-                              hintText: 'Filtrar',
-                              isDense: true,
-                              border: OutlineInputBorder(),
+                  Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: (_, e) => _arrowTo(e, LogicalKeyboardKey.arrowDown),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TvTextField(
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.search),
+                                hintText: 'Filtrar',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
                             ),
-                            onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
                           ),
-                        ),
-                        if (rf != null) ...[
-                          const SizedBox(width: 16),
-                          const Text('IMDb ≥'),
-                          const SizedBox(width: 8),
-                          DropdownButton<double>(
-                            value: _minRating,
-                            underline: const SizedBox.shrink(),
-                            items: [
-                              for (final r in kMinRatings)
-                                DropdownMenuItem(value: r, child: Text(r == 0 ? 'Todas' : r.toStringAsFixed(1))),
-                            ],
-                            onChanged: (v) => setState(() {
-                              _minRating = v ?? 0;
-                              _ratingsAskedFor = null;
-                            }),
-                          ),
+                          if (rf != null) ...[
+                            const SizedBox(width: 16),
+                            const Text('IMDb ≥'),
+                            const SizedBox(width: 8),
+                            DropdownButton<double>(
+                              value: _minRating,
+                              underline: const SizedBox.shrink(),
+                              items: [
+                                for (final r in kMinRatings)
+                                  DropdownMenuItem(value: r, child: Text(r == 0 ? 'Todas' : r.toStringAsFixed(1))),
+                              ],
+                              onChanged: (v) => setState(() {
+                                _minRating = v ?? 0;
+                                _ratingsAskedFor = null;
+                              }),
+                            ),
+                          ],
+                          if (widget.sorts.length > 1) ...[
+                            const SizedBox(width: 16),
+                            const Icon(Icons.sort),
+                            const SizedBox(width: 8),
+                            DropdownButton<int>(
+                              value: _sort,
+                              underline: const SizedBox.shrink(),
+                              items: [
+                                for (final (i, s) in widget.sorts.indexed)
+                                  DropdownMenuItem(value: i, child: Text(s.label)),
+                              ],
+                              onChanged: (v) => setState(() {
+                                _sort = v ?? 0;
+                                _preparedFor = null;
+                              }),
+                            ),
+                          ],
                         ],
-                        if (widget.sorts.length > 1) ...[
-                          const SizedBox(width: 16),
-                          const Icon(Icons.sort),
-                          const SizedBox(width: 8),
-                          DropdownButton<int>(
-                            value: _sort,
-                            underline: const SizedBox.shrink(),
-                            items: [
-                              for (final (i, s) in widget.sorts.indexed)
-                                DropdownMenuItem(value: i, child: Text(s.label)),
-                            ],
-                            onChanged: (v) => setState(() {
-                              _sort = v ?? 0;
-                              _preparedFor = null;
-                            }),
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                   ?widget.header,
@@ -478,7 +515,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
                                 Expanded(
                                   child: shown.isEmpty
                                       ? Center(child: Text(pending > 0 ? 'Consultando notas…' : 'Nada con esa nota'))
-                                      : _list(shown),
+                                      : Focus(focusNode: _itemsFocus, child: _list(shown)),
                                 ),
                               ],
                             );
@@ -556,6 +593,9 @@ class PosterCard extends StatelessWidget {
   final bool favorite;
   final VoidCallback? onLongPress;
 
+  /// Where it comes from (the list's category), e.g. in search results.
+  final String? section;
+
   const PosterCard({
     super.key,
     required this.title,
@@ -571,6 +611,7 @@ class PosterCard extends StatelessWidget {
     this.later = false,
     this.favorite = false,
     this.onLongPress,
+    this.section,
   });
 
   @override
@@ -648,8 +689,21 @@ class PosterCard extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-          child: Text(year?.toString() ?? '', style: const TextStyle(fontSize: 13, color: Colors.white54)),
+          child: Text(
+            year?.toString() ?? '',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white70, height: 1.1),
+          ),
         ),
+        if (section != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+            child: Text(
+              section!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.primary),
+            ),
+          ),
       ],
     ),
   );
@@ -700,7 +754,10 @@ class RatingBadge extends StatelessWidget {
         children: [
           Icon(Icons.star_rounded, size: 14 * scale, color: Colors.white70),
           SizedBox(width: 2 * scale),
-          Text(p.toStringAsFixed(1), style: TextStyle(fontSize: 13 * scale, color: Colors.white70)),
+          Text(
+            p.toStringAsFixed(1),
+            style: TextStyle(fontSize: 13 * scale, color: Colors.white70),
+          ),
         ],
       ),
     );
