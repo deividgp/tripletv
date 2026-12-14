@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../stremio/stremio.dart';
 import '../../addons/addon.dart';
 import '../../addons/addon_manager.dart';
 import '../../core/title_utils.dart';
@@ -175,6 +176,8 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                 inProgress ? 'Seguir viendo' : 'Reproducir',
                                 () => openPlayer(context, playlist, i - 1),
                               ),
+                              if (context.read<AddonManager>().hasStreamAddons)
+                                MenuAction(Icons.swap_horiz, 'Otras fuentes…', () => playOtherSource(context, p)),
                               MenuAction(
                                 watched ? Icons.remove_done : Icons.done_all,
                                 watched ? 'Marcar como no visto' : 'Marcar como visto',

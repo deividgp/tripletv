@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../addons/addon.dart';
 import '../../addons/addon_manager.dart';
 import '../../addons/remote/stremio_addon.dart';
+import '../../stremio/stremio.dart';
 import '../widgets/settings_kit.dart';
 import '../widgets/tv_text_field.dart';
 
@@ -80,8 +81,18 @@ class AddonsScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.add),
             title: const Text('Instalar desde URL'),
-            subtitle: const Text('Addons de Stremio con subtítulos (manifest.json)'),
+            subtitle: const Text('Addons de Stremio (manifest.json): subtítulos, fuentes o catálogos'),
             onTap: () => _install(context),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.hub_outlined),
+            title: const Text('Fuentes y catálogos Stremio'),
+            subtitle: const Text(
+              '"Otras fuentes" en las fichas y la sección Explorar, con addons que den enlaces directos. '
+              'Los de torrent solo sirven configurados con Real-Debrid o un servicio parecido.',
+            ),
+            value: mgr.stremioEnabled,
+            onChanged: mgr.setStremioEnabled,
           ),
           const SettingsSection('Instalados'),
           for (final a in mgr.addons)
@@ -98,13 +109,19 @@ class AddonsScreen extends StatelessWidget {
                           children: [
                             Text(
                               [
-                                a.builtin ? 'Integrado' : (a as StremioAddon).manifestUrl,
-                                a.description,
+                                // Only the server: the URL can carry a key (debrid token, API key).
+                                a.builtin
+                                    ? 'Integrado'
+                                    : Uri.tryParse((a as StremioAddon).manifestUrl)?.host ?? 'Remoto',
+                                a.description.length > 140 ? '${a.description.substring(0, 140)}…' : a.description,
                                 [
-                                  if (a is SubtitleProvider) 'Subtítulos',
+                                  if (a is SubtitleProvider && (a is! StremioAddon || a.providesSubtitles))
+                                    'Subtítulos',
                                   if (a is RatingProvider) 'Valoraciones',
                                   if (a is MetadataProvider) 'Fichas',
                                   if (a is SkipProvider) 'Saltar intro',
+                                  if (a is StremioAddon && resourceOf(a.manifest, 'stream') != null) 'Fuentes',
+                                  if (a is StremioAddon && resourceOf(a.manifest, 'catalog') != null) 'Catálogos',
                                 ].join(' · '),
                               ].join('\n'),
                             ),

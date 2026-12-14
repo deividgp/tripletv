@@ -100,10 +100,15 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     final app = context.read<AppState>();
 
     // One card per series: its most recent episode (entries are newest first).
-    final seenSeries = <int>{};
+    // By id and by title: a provider may list the same series twice.
+    final seenSeries = <String>{};
     final resume = history.entries
         .where((e) => !e.item.isLive && e.inProgress)
-        .where((e) => e.item.seriesId == null || seenSeries.add(e.item.seriesId!))
+        .where(
+          (e) =>
+              e.item.seriesId == null ||
+              (seenSeries.add('id:${e.item.seriesId}') & seenSeries.add('t:${e.item.content.title.toLowerCase()}')),
+        )
         .take(20)
         .toList();
     final later = myList.items(ListKind.later);

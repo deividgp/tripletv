@@ -11,6 +11,14 @@ class PlayItem {
   /// For episodes: the series they belong to (history marks it "in progress").
   final int? seriesId;
 
+  /// Played from a Stremio source (lib/stremio): its links expire. [listUrl]
+  /// is the IPTV list's own link for the same title, kept for the history.
+  final bool fromSource;
+  final String? listUrl;
+
+  /// HTTP headers the source asks for (Stremio's proxyHeaders).
+  final Map<String, String>? headers;
+
   const PlayItem({
     required this.id,
     required this.url,
@@ -18,7 +26,26 @@ class PlayItem {
     required this.content,
     this.logo,
     this.seriesId,
+    this.fromSource = false,
+    this.listUrl,
+    this.headers,
   });
+
+  /// What the history keeps: the list's link when there is one (a source's
+  /// link would be expired by the next "Seguir viendo"); otherwise it stays
+  /// marked [fromSource] so resuming looks for sources again.
+  PlayItem forHistory() => !fromSource
+      ? this
+      : listUrl != null
+      ? PlayItem(
+          id: id,
+          url: listUrl!,
+          title: title,
+          content: content.copyWith(streamUrl: listUrl),
+          logo: logo,
+          seriesId: seriesId,
+        )
+      : PlayItem(id: id, url: url, title: title, content: content, logo: logo, seriesId: seriesId, fromSource: true);
 
   bool get isLive => content.kind == ContentKind.live;
 
@@ -28,6 +55,7 @@ class PlayItem {
     'title': title,
     'logo': logo,
     'seriesId': seriesId,
+    if (fromSource) 'fromSource': true,
     'content': content.toJson(),
   };
 
@@ -37,6 +65,7 @@ class PlayItem {
     title: j['title'] as String,
     logo: j['logo'] as String?,
     seriesId: j['seriesId'] as int?,
+    fromSource: j['fromSource'] == true,
     content: ContentInfo.fromJson(Map<String, dynamic>.from(j['content'] as Map)),
   );
 }

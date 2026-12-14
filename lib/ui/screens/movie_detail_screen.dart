@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../stremio/stremio.dart';
 import '../../addons/addon.dart';
 import '../../addons/addon_manager.dart';
 import '../../addons/ratings_service.dart';
@@ -162,6 +163,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                                   launchUrl(Uri.parse(d!.trailerUrl!), mode: LaunchMode.externalApplication),
                               icon: const Icon(Icons.smart_display),
                               label: const Text('Tráiler'),
+                            ),
+                          if (context.watch<AddonManager>().hasStreamAddons)
+                            OutlinedButton.icon(
+                              onPressed: () => playOtherSource(context, item),
+                              icon: const Icon(Icons.swap_horiz),
+                              label: const Text('Otras fuentes'),
                             ),
                           OutlinedButton.icon(
                             onPressed: () => history.markWatched(item, !watched),

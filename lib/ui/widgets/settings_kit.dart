@@ -9,24 +9,60 @@ import 'package:flutter/material.dart';
 /// readable line length.
 const kSettingsMaxWidth = 960.0;
 
-/// The scrolling body of a settings page.
-class SettingsBody extends StatelessWidget {
+/// The scrolling body of a settings page. If nothing on the page has the
+/// remote's focus when it opens, its first row takes it (otherwise the first
+/// ↓ went to the back arrow and the next OK left the page).
+class SettingsBody extends StatefulWidget {
   final List<Widget> children;
   final EdgeInsets padding;
   const SettingsBody({super.key, required this.children, this.padding = const EdgeInsets.fromLTRB(24, 8, 24, 40)});
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: padding,
-    children: [
-      Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: kSettingsMaxWidth),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  State<SettingsBody> createState() => _SettingsBodyState();
+}
+
+class _SettingsBodyState extends State<SettingsBody> {
+  final _node = FocusNode(debugLabel: 'settings-body', skipTraversal: true, canRequestFocus: false);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final f = FocusManager.instance.primaryFocus;
+      final route = ModalRoute.of(context);
+      final fc = f?.context;
+      final onThisPage = f != null && f is! FocusScopeNode && fc != null && fc.mounted && ModalRoute.of(fc) == route;
+      // A real choice on this page (an autofocus, the side menu…) is kept;
+      // nothing, or only the app bar's back arrow, gives way to the first row.
+      if (onThisPage && !_isBackButton(f)) return;
+      _node.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull?.requestFocus();
+    });
+  }
+
+  bool _isBackButton(FocusNode f) => f.context?.findAncestorWidgetOfExactType<BackButton>() != null;
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: _node,
+    child: ListView(
+      padding: widget.padding,
+      children: [
+        Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: kSettingsMaxWidth),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
