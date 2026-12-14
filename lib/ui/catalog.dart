@@ -117,8 +117,31 @@ String formatDuration(Duration d) {
   return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
 }
 
+/// A lone episode (from "Seguir viendo", the history…) is played within its
+/// series, so the next-episode countdown and ⏮/⏭ work. Unchanged when the
+/// series cannot be found or loaded.
+Future<(List<PlayItem>, int)> _withSeries(BuildContext context, List<PlayItem> playlist, int index) async {
+  final item = playlist[index];
+  final seriesId = item.seriesId;
+  final client = context.read<AppState>().client;
+  if (playlist.length != 1 || seriesId == null || client == null) return (playlist, index);
+  try {
+    final series = (await context.read<CatalogIndex>().series()).items.where((s) => s.id == seriesId).firstOrNull;
+    if (series == null) return (playlist, index);
+    final info = await client.seriesInfo(series);
+    final eps = [for (final season in info.seasons.keys.toList()..sort()) ...info.seasons[season]!];
+    final all = episodePlaylist(client, series, info, eps);
+    final i = all.indexWhere((p) => p.id == item.id);
+    return i < 0 ? (playlist, index) : (all, i);
+  } catch (_) {
+    return (playlist, index);
+  }
+}
+
 /// Opens the player; offers to resume when there is saved progress.
 Future<void> openPlayer(BuildContext context, List<PlayItem> playlist, int index) async {
+  (playlist, index) = await _withSeries(context, playlist, index);
+  if (!context.mounted) return;
   final resume = context.read<WatchHistory>().resumePoint(playlist[index].id);
   Duration? start;
   if (resume != null) {

@@ -242,7 +242,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
           return;
         }
         _history.record(_item, _dur, _dur, completed: true);
-        if (_index >= _playlist.length - 1) return;
+        if (_index >= _playlist.length - 1) {
+          // Nothing after it (a film, the last episode): back to where it was
+          // opened from, instead of a paused black screen.
+          final gen = _gen;
+          Future.delayed(const Duration(milliseconds: 1500), () {
+            if (mounted && gen == _gen && _player.state.completed) _exit();
+          });
+          return;
+        }
         if (_item.content.kind == ContentKind.episode) {
           _startNextCountdown();
         } else {
