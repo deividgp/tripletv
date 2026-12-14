@@ -119,10 +119,12 @@ class StremioAddon extends Addon implements SubtitleProvider {
           ref: url,
           language: lang,
           name:
-              asStr(m['title']) ??
-              asStr(m['movieReleaseName']) ??
-              asStr(m['subtitleFileName']) ??
-              '$name ${langName(lang)}',
+              (asStr(m['title']) ??
+                  asStr(m['movieReleaseName']) ??
+                  asStr(m['subtitleFileName']) ??
+                  '$name ${langName(lang)}') +
+              // Spanish from Latin America, told apart from Spain's.
+              (const {'spl', 'ea'}.contains(rawLang.toLowerCase()) ? ' (latino)' : ''),
         ),
       );
     }

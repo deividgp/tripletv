@@ -9,7 +9,8 @@ class Lang {
 }
 
 const List<Lang> kLanguages = [
-  Lang('es', ['spa'], 'Español'),
+  // OpenSubtitles also uses spl (Latin American), spn and ea for Spanish.
+  Lang('es', ['spa', 'spl', 'spn', 'ea'], 'Español'),
   Lang('en', ['eng'], 'Inglés'),
   Lang('ca', ['cat'], 'Catalán'),
   Lang('eu', ['baq', 'eus'], 'Euskera'),

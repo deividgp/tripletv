@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tripletv/addons/addon.dart';
 import 'package:tripletv/addons/addon_manager.dart';
+import 'package:tripletv/core/lang.dart';
 import 'package:tripletv/player/play_item.dart';
 import 'package:tripletv/stremio/sources_dialog.dart';
 import 'package:tripletv/stremio/stremio.dart';
@@ -126,5 +127,12 @@ void main() {
   test('stremio ids for movies and episodes', () {
     const ep = ContentInfo(kind: ContentKind.episode, title: 'Breaking Bad', season: 2, episode: 5, streamUrl: '');
     expect(stremioIdFor(ep, 'tt0903747'), (type: 'series', id: 'tt0903747:2:5'));
+  });
+
+  test('OpenSubtitles Spanish codes count as Spanish', () {
+    for (final c in ['spa', 'spl', 'spn', 'es', 'es-419']) {
+      expect(langMatches(c, 'es'), isTrue, reason: c);
+    }
+    expect(langMatches('pob', 'es'), isFalse);
   });
 }

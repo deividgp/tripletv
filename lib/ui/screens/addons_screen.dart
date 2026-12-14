@@ -115,7 +115,8 @@ class AddonsScreen extends StatelessWidget {
                                     : Uri.tryParse((a as StremioAddon).manifestUrl)?.host ?? 'Remoto',
                                 a.description.length > 140 ? '${a.description.substring(0, 140)}…' : a.description,
                                 [
-                                  if (a is SubtitleProvider) 'Subtítulos',
+                                  if (a is SubtitleProvider && (a is! StremioAddon || a.providesSubtitles))
+                                    'Subtítulos',
                                   if (a is RatingProvider) 'Valoraciones',
                                   if (a is MetadataProvider) 'Fichas',
                                   if (a is SkipProvider) 'Saltar intro',
