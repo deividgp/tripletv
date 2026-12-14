@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../addons/addon_manager.dart';
+import '../state/content_filter.dart';
 import '../ui/widgets/browse_pane.dart' show PosterCard;
 import 'catalogs.dart';
 import 'meta_screen.dart';
@@ -46,7 +47,12 @@ class _CatalogRow extends StatefulWidget {
 }
 
 class _CatalogRowState extends State<_CatalogRow> {
-  late final Future<List<MetaPreview>> _items = context.read<AddonManager>().catalogItems(widget.catalog);
+  // Content filters apply here too (country prefixes, alphabets, patterns).
+  late final Future<List<MetaPreview>> _items = () async {
+    final filter = context.read<ContentFilter>();
+    final all = await context.read<AddonManager>().catalogItems(widget.catalog);
+    return filter.config.applyToItems ? all.where((m) => !filter.hidesName(m.name)).toList() : all;
+  }();
 
   @override
   Widget build(BuildContext context) => Column(

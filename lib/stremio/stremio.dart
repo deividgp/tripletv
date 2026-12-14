@@ -64,6 +64,13 @@ class StreamSource {
   final int? sizeBytes;
   final String? fileName;
 
+  /// Already on the debrid service ("[RD+]"): plays at once. Without it the
+  /// service downloads it first (Torrentio meanwhile serves a placeholder).
+  final bool cached;
+
+  /// Dolby Vision without an HDR fallback: wrong colours on many players.
+  final bool dolbyVisionOnly;
+
   const StreamSource({
     required this.addonName,
     required this.name,
@@ -73,6 +80,8 @@ class StreamSource {
     this.quality = 0,
     this.sizeBytes,
     this.fileName,
+    this.cached = false,
+    this.dolbyVisionOnly = false,
   });
 
   String get qualityLabel => switch (quality) {
@@ -132,6 +141,10 @@ List<StreamSource> parseStreams(String addonName, Map<String, dynamic> body) {
         quality: _quality(all),
         sizeBytes: asInt(hints['videoSize']) ?? _size(details),
         fileName: asStr(hints['filename']),
+        cached: RegExp(r'\[(RD|AD|PM|TB|DL|OC|ED|PP)\+\]').hasMatch(name),
+        dolbyVisionOnly:
+            RegExp(r'\bDV\b|dolby ?vision', caseSensitive: false).hasMatch(all) &&
+            !RegExp(r'\bHDR', caseSensitive: false).hasMatch(all),
       ),
     );
   }
@@ -229,9 +242,16 @@ extension StremioSources on AddonManager {
             }
           }(),
     ]);
+    // Instant (cached) first; then quality, Dolby-Vision-only after its
+    // HDR/SDR equals; then the biggest file.
+    int rank(StreamSource s) => (s.cached ? 0 : 1);
     sources.sort((a, b) {
+      final c = rank(a).compareTo(rank(b));
+      if (c != 0) return c;
       final q = b.quality.compareTo(a.quality);
-      return q != 0 ? q : (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0);
+      if (q != 0) return q;
+      final dv = (a.dolbyVisionOnly ? 1 : 0).compareTo(b.dolbyVisionOnly ? 1 : 0);
+      return dv != 0 ? dv : (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0);
     });
     return SourcesResult(sources, errors, asked);
   }

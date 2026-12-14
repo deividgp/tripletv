@@ -50,7 +50,7 @@ Future<StreamSource?> pickSource(BuildContext context, PlayItem item) {
             }
             final scheme = Theme.of(context).colorScheme;
             return ListView.builder(
-              itemCount: r.sources.length,
+              itemCount: r.sources.length > 80 ? 80 : r.sources.length, // the best 80 are plenty
               itemBuilder: (context, i) {
                 final s = r.sources[i];
                 return ListTile(
@@ -65,7 +65,12 @@ Future<StreamSource?> pickSource(BuildContext context, PlayItem item) {
                   ),
                   title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(
-                    [if (s.sizeLabel != null) s.sizeLabel!, s.details.replaceAll('\n', ' · ')].join(' · '),
+                    [
+                      if (!s.cached && r.sources.any((x) => x.cached)) 'No inmediata: el servicio la descarga primero',
+                      if (s.dolbyVisionOnly) 'Dolby Vision sin HDR: colores raros en algunos equipos',
+                      if (s.sizeLabel != null) s.sizeLabel!,
+                      s.details.replaceAll('\n', ' · '),
+                    ].join(' · '),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),

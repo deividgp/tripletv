@@ -109,8 +109,11 @@ class AddonsScreen extends StatelessWidget {
                           children: [
                             Text(
                               [
-                                a.builtin ? 'Integrado' : (a as StremioAddon).manifestUrl,
-                                a.description,
+                                // Only the server: the URL can carry a key (debrid token, API key).
+                                a.builtin
+                                    ? 'Integrado'
+                                    : Uri.tryParse((a as StremioAddon).manifestUrl)?.host ?? 'Remoto',
+                                a.description.length > 140 ? '${a.description.substring(0, 140)}…' : a.description,
                                 [
                                   if (a is SubtitleProvider) 'Subtítulos',
                                   if (a is RatingProvider) 'Valoraciones',

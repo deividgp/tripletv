@@ -204,7 +204,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final Widget body = switch (_tab) {
-      HomeTab.feed => const HomeFeedScreen(),
+      // Keyed by the filters: changing them rebuilds the rows (they kept
+      // showing what had just been hidden until the app restarted).
+      HomeTab.feed => HomeFeedScreen(key: ValueKey('feed$v')),
       HomeTab.search => const SearchScreen(),
       HomeTab.live => livePane(guide: false),
       HomeTab.guide => livePane(guide: true),
@@ -235,7 +237,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         itemBuilder: (context, v, _, _) => MoviePoster(v),
       ),
-      HomeTab.explore => const ExploreScreen(),
+      HomeTab.explore => ExploreScreen(key: ValueKey('explore$v')),
       HomeTab.series => BrowsePane<SeriesItem>(
         key: ValueKey('series$v'),
         loadCategories: () async => filter.categories(CatalogKind.series, await client.seriesCategories()),
