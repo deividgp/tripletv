@@ -15,6 +15,7 @@ import '../catalog.dart';
 import 'search_screen.dart';
 import '../widgets/browse_pane.dart';
 import '../widgets/focusable.dart';
+import '../widgets/track_info.dart';
 import '../widgets/similar_section.dart';
 
 class MovieDetailScreen extends StatefulWidget {
@@ -199,7 +200,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                           ),
                         ],
                       ],
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
+                      TrackInfo(url: item.url),
+                      const SizedBox(height: 16),
                       if (plot != null) Text(plot, style: const TextStyle(fontSize: 20, height: 1.4)),
                       if (info.director != null || d?.director != null) ...[
                         const SizedBox(height: 16),

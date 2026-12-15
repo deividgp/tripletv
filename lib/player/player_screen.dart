@@ -135,6 +135,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String? _appliedAf;
 
   bool _overlay = true;
+
+  /// Live: the "what's on" banner shown on every channel change.
+  bool _banner = false;
+  Timer? _bannerTimer;
   _Panel _panel = _Panel.none;
   Timer? _hideTimer;
   String? _toast;
@@ -293,6 +297,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       s.cancel();
     }
     _hideTimer?.cancel();
+    _bannerTimer?.cancel();
     _toastTimer?.cancel();
     _player.dispose();
     _rootFocus.dispose();
@@ -336,7 +341,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _introMarkStart = null;
       _lastSaved = Duration.zero;
     });
-    _showOverlay(focusButtons: false);
+    // Live: the cable-style banner (OK opens the controls); VOD: the controls.
+    if (_item.isLive) {
+      if (!retry) _showBanner();
+    } else {
+      _showOverlay(focusButtons: false);
+    }
     final from = start ?? (_gen > 1 ? _history.resumePoint(_item.id) : null);
     if (from != null && _gen > 1) _showToast('Reanudando desde ${_fmt(from)}');
     if (_item.isLive && !retry) _history.record(_item, Duration.zero, Duration.zero);
@@ -975,7 +985,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  void _showBanner() {
+    _bannerTimer?.cancel();
+    setState(() {
+      _banner = true;
+      _overlay = false; // the banner replaces the controls
+    });
+    _bannerTimer = Timer(const Duration(seconds: 7), () {
+      if (mounted) setState(() => _banner = false);
+    });
+  }
+
   void _showOverlay({bool focusButtons = true}) {
+    _bannerTimer?.cancel();
+    _banner = false;
     setState(() => _overlay = true);
     if (focusButtons && _panel == _Panel.none) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _playFocus.requestFocus());
@@ -1080,6 +1103,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } else if (_overlay) {
       // Paused or not: Back first takes the controls away, then leaves.
       _hideOverlay();
+    } else if (_banner) {
+      _bannerTimer?.cancel();
+      setState(() => _banner = false);
     } else {
       Navigator.of(context).pop();
     }
@@ -1124,6 +1150,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (_numBuf.isNotEmpty &&
           (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter)) {
         _commitNumber();
+        return KeyEventResult.handled;
+      }
+      // The remote's Info key (or I): what's on, again.
+      if ((k == LogicalKeyboardKey.info || k == LogicalKeyboardKey.keyI) && e is KeyDownEvent) {
+        if (_banner) {
+          _bannerTimer?.cancel();
+          setState(() => _banner = false);
+        } else {
+          _showBanner();
+        }
         return KeyEventResult.handled;
       }
       // "Last channel" button of TV remotes, or Backspace on a keyboard.
@@ -1237,6 +1273,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     const Center(key: ValueKey('spinner'), child: CircularProgressIndicator()),
                   if (_error != null) KeyedSubtree(key: const ValueKey('error'), child: _errorBox()),
                   if (_overlay) ..._overlayLayers(context),
+                  if (_banner && !_overlay && _panel == _Panel.none && _error == null && _item.isLive)
+                    Positioned(
+                      key: const ValueKey('banner'),
+                      left: 48,
+                      right: 48,
+                      bottom: 40,
+                      child: Center(
+                        child: _LiveBanner(
+                          streamId: int.tryParse(_item.id.substring(2)) ?? 0,
+                          title: _item.title,
+                          number: _channelNumber(),
+                          logo: _item.logo,
+                        ),
+                      ),
+                    ),
                   if (_activeSegment != null && _panel == _Panel.none)
                     Positioned(
                       key: const ValueKey('skip'),
@@ -1305,11 +1356,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// "12 · Canal" when the channel has a number in "Mis números".
   String _titleWithNumber() {
-    if (!_item.isLive) return _item.title;
+    final n = _item.isLive ? _channelNumber() : null;
+    return n == null ? _item.title : '$n · ${_item.title}';
+  }
+
+  /// The channel's number in "Mis números", if it has one.
+  String? _channelNumber() {
     final id = int.tryParse(_item.id.substring(2));
     final numbers = context.read<ChannelNumbers>();
-    final n = numbers.entries.where((e) => e.value.id == id).firstOrNull?.key;
-    return n == null ? _item.title : '$n · ${_item.title}';
+    return numbers.entries.where((e) => e.value.id == id).firstOrNull?.key.toString();
   }
 
   Widget _nextCard() {
@@ -2394,4 +2449,152 @@ class _VideoInfoState extends State<_VideoInfo> {
       ],
     );
   }
+}
+
+/// Cable-TV style banner shown when a channel starts: number, logo, name,
+/// the clock, what is on (times, progress, synopsis) and what comes next.
+class _LiveBanner extends StatelessWidget {
+  final int streamId;
+  final String title;
+  final String? number;
+  final String? logo;
+  const _LiveBanner({required this.streamId, required this.title, this.number, this.logo});
+
+  static String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  static String _left(Duration d) {
+    final m = d.inMinutes + (d.inSeconds % 60 > 0 ? 1 : 0);
+    return m >= 60 ? 'Quedan ${m ~/ 60} h ${m % 60} min' : 'Quedan $m min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final epg = context.watch<EpgService>();
+    final nn = epg.nowNext(streamId);
+    final now = nn?.now, next = nn?.next;
+    final t = DateTime.now();
+    final accent = Theme.of(context).colorScheme.primary;
+    final desc = now?.description?.trim();
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 1200),
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 20),
+      decoration: BoxDecoration(color: _kChrome, borderRadius: BorderRadius.circular(_kChromeRadius)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              if (number != null) ...[
+                Text(
+                  number!,
+                  style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: accent, height: 1),
+                ),
+                const SizedBox(width: 16),
+              ],
+              if (logo != null) ...[
+                SizedBox(width: 72, height: 44, child: NetImage(logo, fit: BoxFit.contain)),
+                const SizedBox(width: 16),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Text(
+                _hm(t),
+                style: const TextStyle(
+                  fontSize: 24,
+                  color: Colors.white70,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          if (now != null) ...[
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                _tag('AHORA', accent),
+                const SizedBox(width: 12),
+                Text(
+                  '${_hm(now.start)} – ${_hm(now.end)}',
+                  style: const TextStyle(fontSize: 17, color: Colors.white70),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    now.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Text(_left(now.end.difference(t)), style: const TextStyle(fontSize: 16, color: Colors.white60)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: now.progressAt(t),
+                minHeight: 5,
+                color: accent,
+                backgroundColor: Colors.white12,
+              ),
+            ),
+            if (desc != null && desc.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                desc,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16, color: Colors.white70, height: 1.35),
+              ),
+            ],
+          ],
+          if (next != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                _tag('DESPUÉS', Colors.white38),
+                const SizedBox(width: 12),
+                Text(_hm(next.start), style: const TextStyle(fontSize: 17, color: Colors.white70)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    next.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 18, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static Widget _tag(String text, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      border: Border.all(color: color),
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: color),
+    ),
+  );
 }

@@ -5,6 +5,7 @@ import '../addons/addon.dart';
 import '../addons/ratings_service.dart';
 import '../core/title_utils.dart';
 import '../player/play_item.dart';
+import '../player/track_probe.dart';
 import '../player/player_screen.dart';
 import '../state/app_state.dart';
 import '../state/catalog_index.dart';
@@ -149,6 +150,9 @@ Future<void> playOtherSource(BuildContext context, PlayItem item) async {
 
 /// Opens the player; offers to resume when there is saved progress.
 Future<void> openPlayer(BuildContext context, List<PlayItem> playlist, int index) async {
+  // A detail screen may be reading the file's tracks: one connection only.
+  await TrackProbe.cancel();
+  if (!context.mounted) return;
   (playlist, index) = await _withSeries(context, playlist, index);
   if (!context.mounted) return;
   final history = context.read<WatchHistory>();

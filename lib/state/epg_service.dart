@@ -53,11 +53,7 @@ class EpgService extends ChangeNotifier {
     final e = _cache[streamId];
     if (e == null || !_fresh(e, full: false)) _enqueue(streamId, full: false);
     if (e == null) return null;
-    final t = DateTime.now();
-    final i = e.programs.indexWhere((p) => p.isOnAt(t));
-    if (i >= 0) return (now: e.programs[i], next: i + 1 < e.programs.length ? e.programs[i + 1] : null);
-    final upcoming = e.programs.where((p) => p.start.isAfter(t)).firstOrNull;
-    return (now: null, next: upcoming);
+    return pickNowNext(e.programs, DateTime.now());
   }
 
   /// Programmes overlapping [from]-[to] for the grid guide. Fetches the full listing.
@@ -119,4 +115,19 @@ class EpgService extends ChangeNotifier {
     app.removeListener(_onApp);
     super.dispose();
   }
+}
+
+/// What is on at [t] and what follows. Guides often overlap (a sports slot
+/// inside the news): the programme that started last is the one on now.
+({EpgProgram? now, EpgProgram? next}) pickNowNext(List<EpgProgram> programs, DateTime t) {
+  EpgProgram? now;
+  for (final p in programs) {
+    if (p.isOnAt(t) && (now == null || p.start.isAfter(now.start))) now = p;
+  }
+  final after = now?.start ?? t;
+  EpgProgram? next;
+  for (final p in programs) {
+    if (p.start.isAfter(after) && !identical(p, now) && (next == null || p.start.isBefore(next.start))) next = p;
+  }
+  return (now: now, next: next);
 }

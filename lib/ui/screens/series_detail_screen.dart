@@ -12,6 +12,7 @@ import '../../xtream/models.dart';
 import '../catalog.dart';
 import 'search_screen.dart';
 import '../widgets/focusable.dart';
+import '../widgets/track_info.dart';
 import '../widgets/similar_section.dart';
 import '../widgets/tv_actions.dart';
 
@@ -154,13 +155,28 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                     );
                   }
                   if (i == 0) {
+                    // One episode stands for the season: the next to watch.
+                    final probe = playlist.isEmpty ? null : playlist[firstPending < 0 ? 0 : firstPending];
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 16),
-                      child: Text(
-                        plot ?? '',
-                        maxLines: 5,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 20, height: 1.4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            plot ?? '',
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 20, height: 1.4),
+                          ),
+                          if (probe != null) ...[
+                            const SizedBox(height: 12),
+                            TrackInfo(
+                              url: probe.url,
+                              caption:
+                                  'Pistas de ${probe.content.season != null && probe.content.episode != null ? 'S${probe.content.season.toString().padLeft(2, '0')}E${probe.content.episode.toString().padLeft(2, '0')}' : 'este episodio'} (suelen ser las mismas en toda la temporada)',
+                            ),
+                          ],
+                        ],
                       ),
                     );
                   }
