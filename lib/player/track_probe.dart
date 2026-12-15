@@ -45,8 +45,8 @@ class TrackProbe {
       await p.open(Media(url, httpHeaders: {'User-Agent': userAgent, ...?headers}), play: false);
       final tracks = await p.stream.tracks.firstWhere((t) => t.audio.any(_real)).timeout(const Duration(seconds: 20));
       final r = ProbedTracks(
-        [for (final a in tracks.audio.where(_real)) audioLabel(a)],
-        [for (final s in tracks.subtitle.where(_real)) subtitleLabel(s)],
+        labels([for (final a in tracks.audio.where(_real)) audioParts(a)]),
+        labels([for (final s in tracks.subtitle.where(_real)) subtitleParts(s)]),
       );
       _cache[url] = r;
       return r;
@@ -94,34 +94,73 @@ class TrackProbe {
     final x => x.toUpperCase(),
   };
 
-  /// "Español (Latino, 5.1, Dolby Digital Plus)": the track's own title is
-  /// kept when it says something more ("Latino", "Comentarios").
-  static String audioLabel(AudioTrack a) {
-    final lang = findLang(a.language)?.name;
-    final title = a.title?.trim() ?? '';
-    final name = lang ?? (title.isNotEmpty ? title : _rawLang(a.language) ?? 'Sin idioma indicado');
-    final extra = [
-      if (lang != null && title.isNotEmpty && !title.toLowerCase().contains(lang.toLowerCase())) title,
-      _channels(a.channelscount),
-      _audioCodec(a.codec),
-    ].where((x) => x.isNotEmpty);
-    return extra.isEmpty ? name : '$name (${extra.join(', ')})';
+  /// The region a track's title names, in Spanish ("Spanish (Latin
+  /// America)" → "Latinoamérica").
+  static String? _region(String low) {
+    const regions = {
+      'Latinoamérica': ['latin', 'latino', 'latam', '419', 'mexic', 'méxic'],
+      'España': ['spain', 'españa', 'espana', 'castellano', 'castilian', 'european spanish'],
+      'Brasil': ['brazil', 'brasil'],
+      'Portugal': ['portugal', 'european portuguese'],
+      'Canadá': ['canada', 'canadá', 'canadien', 'québec', 'quebec'],
+      'Francia': ['france'],
+      'Bélgica': ['belgi'],
+      'Suiza': ['switzerland', 'swiss', 'suisse'],
+      'Austria': ['austria'],
+      'EE. UU.': ['united states', 'american', '(us)'],
+      'Reino Unido': ['united kingdom', 'british', '(uk)'],
+      'China continental': ['simplified', 'mainland'],
+      'Taiwán / Hong Kong': ['traditional', 'taiwan', 'hong kong', 'cantonese'],
+    };
+    for (final e in regions.entries) {
+      if (e.value.any(low.contains)) return e.key;
+    }
+    return null;
   }
 
-  /// "Español (forzados)", "Inglés (para sordos)".
-  static String subtitleLabel(SubtitleTrack s) {
-    final lang = findLang(s.language)?.name;
-    final title = s.title?.trim() ?? '';
+  /// Language name, region (if the title says one) and notes of a track.
+  static ({String name, String? region, List<String> notes}) _parts(String? code, String? rawTitle) {
+    final lang = findLang(code)?.name;
+    final title = rawTitle?.trim() ?? '';
     final low = title.toLowerCase();
-    final tags = [
+    final notes = [
       if (low.contains('forced') || low.contains('forzad')) 'forzados',
-      if (low.contains('sdh') || low.contains('sordos') || low.contains('hearing')) 'para sordos',
+      if (low.contains('sdh') || low.contains('sordos') || low.contains('hearing') || low.contains('cc)'))
+        'para sordos',
+      if (low.contains('comment') || low.contains('comentario')) 'comentarios',
+      if (low.contains('descri')) 'audiodescripción',
     ];
-    final name = lang ?? (title.isNotEmpty ? title : _rawLang(s.language) ?? 'Sin idioma indicado');
-    final extra = [
-      if (lang != null && title.isNotEmpty && tags.isEmpty && !low.contains(lang.toLowerCase())) title,
-      ...tags,
+    // Without a known language the title is all there is.
+    final name = lang ?? (title.isNotEmpty ? title : _rawLang(code) ?? 'Sin idioma indicado');
+    return (name: name, region: lang == null ? null : _region(low), notes: notes);
+  }
+
+  static ({String name, String? region, List<String> notes}) audioParts(AudioTrack a) {
+    final p = _parts(a.language, a.title);
+    return (
+      name: p.name,
+      region: p.region,
+      notes: [...p.notes, _channels(a.channelscount), _audioCodec(a.codec)].where((x) => x.isNotEmpty).toList(),
+    );
+  }
+
+  static ({String name, String? region, List<String> notes}) subtitleParts(SubtitleTrack s) =>
+      _parts(s.language, s.title);
+
+  /// "Español (Latinoamérica, 5.1, Dolby Digital Plus)". The region only when
+  /// the language appears more than once (Spain's and Latin America's
+  /// Spanish); the track's title otherwise just repeats the language.
+  static List<String> labels(List<({String name, String? region, List<String> notes})> parts) {
+    final count = <String, int>{};
+    for (final p in parts) {
+      count[p.name] = (count[p.name] ?? 0) + 1;
+    }
+    return [
+      for (final p in parts)
+        () {
+          final extra = [if (p.region != null && count[p.name]! > 1) p.region!, ...p.notes];
+          return extra.isEmpty ? p.name : '${p.name} (${extra.join(', ')})';
+        }(),
     ];
-    return extra.isEmpty ? name : '$name (${extra.join(', ')})';
   }
 }

@@ -301,14 +301,49 @@ class XtreamClient {
 
   /// Current and next programmes of a channel.
   Future<List<EpgProgram>> shortEpg(int streamId, {int limit = 4}) async {
+    final offset = await serverUtcOffset();
     final j = await _get({'action': 'get_short_epg', 'stream_id': '$streamId', 'limit': '$limit'});
-    return EpgProgram.listFrom(asMap(j)['epg_listings']);
+    return EpgProgram.listFrom(asMap(j)['epg_listings'], serverOffset: offset);
   }
 
   /// The whole programme listing the panel has for a channel (usually a few days).
   Future<List<EpgProgram>> fullEpg(int streamId) async {
+    final offset = await serverUtcOffset();
     final j = await _get({'action': 'get_simple_data_table', 'stream_id': '$streamId'});
-    return EpgProgram.listFrom(asMap(j)['epg_listings']);
+    return EpgProgram.listFrom(asMap(j)['epg_listings'], serverOffset: offset);
+  }
+
+  Future<Duration?>? _offset;
+
+  /// The server clock's offset from UTC (its `time_now` against its
+  /// `timestamp_now`). Guide times are written in the server's time zone;
+  /// some panels get the unix timestamps next to them wrong by that offset.
+  Future<Duration?> serverUtcOffset() => _offset ??= () async {
+    // Some mirrors answer every action but the bare login (HTTP 404): ask
+    // the others of the same panel, which share its clock.
+    for (final b in [_base, ...profile.bases.where((b) => b != _base)]) {
+      try {
+        final uri = Uri.parse('$b/player_api.php')
+            .replace(queryParameters: {'username': profile.username, 'password': profile.password});
+        final res = await _http.get(uri, headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 12));
+        if (res.statusCode != 200) continue;
+        final o = utcOffsetOf(asMap(asMap(jsonDecode(utf8.decode(res.bodyBytes)))['server_info']));
+        if (o != null) return o;
+      } catch (_) {}
+    }
+    _offset = null; // try again next time
+    return null;
+  }();
+
+  /// From a `server_info` map; null when it lacks the clock fields.
+  static Duration? utcOffsetOf(Map<String, dynamic> info) {
+    final local = DateTime.tryParse('${asStr(info['time_now'])?.replaceFirst(' ', 'T')}Z');
+    final ts = asInt(info['timestamp_now']);
+    if (local == null || ts == null || ts <= 0) return null;
+    final minutes = local.difference(DateTime.fromMillisecondsSinceEpoch(ts * 1000, isUtc: true)).inMinutes;
+    // Clocks drift a little: round to the quarter hour.
+    final q = (minutes / 15).round() * 15;
+    return q.abs() > 14 * 60 ? null : Duration(minutes: q);
   }
 
   String get _auth => '${Uri.encodeComponent(profile.username)}/${Uri.encodeComponent(profile.password)}';
