@@ -98,4 +98,23 @@ PlayItem withSource(PlayItem item, StreamSource source) => PlayItem(
   fromSource: true,
   listUrl: item.fromSource ? item.listUrl : item.url,
   headers: source.headers.isEmpty ? null : source.headers,
+  source: SavedSource(sourceLabel(source), source.url, source.headers.isEmpty ? null : source.headers),
+);
+
+/// "Torrentio 4k HDR": the addon's label without the debrid tag.
+String sourceLabel(StreamSource s) =>
+    s.name.replaceAll(RegExp(r'\[[A-Z]{2}\+?\]\s*'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// [item] played again from the [saved] source of its last viewing.
+PlayItem withSaved(PlayItem item, SavedSource saved) => PlayItem(
+  id: item.id,
+  url: saved.url,
+  title: item.title,
+  logo: item.logo,
+  seriesId: item.seriesId,
+  content: item.content.copyWith(streamUrl: saved.url),
+  fromSource: true,
+  listUrl: item.fromSource ? item.listUrl : item.url,
+  headers: saved.headers,
+  source: saved,
 );

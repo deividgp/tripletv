@@ -10,6 +10,7 @@ import '../../state/my_list.dart';
 import '../../state/watch_history.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
+import 'search_screen.dart';
 import '../widgets/focusable.dart';
 import '../widgets/similar_section.dart';
 import '../widgets/tv_actions.dart';
@@ -102,6 +103,12 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                 MyListButtons(
                   id: seriesKey(widget.item),
                   item: () => SavedItem(seriesKey(widget.item), DateTime.now(), series: widget.item),
+                ),
+                const SizedBox(height: 4),
+                OutlinedButton.icon(
+                  onPressed: () => searchEverywhere(context, cleanTitle(widget.item.name).title),
+                  icon: const Icon(Icons.manage_search),
+                  label: const Text('Buscar en todo'),
                 ),
                 const SizedBox(height: 8),
                 Expanded(

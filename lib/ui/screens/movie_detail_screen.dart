@@ -12,6 +12,7 @@ import '../../state/my_list.dart';
 import '../../state/watch_history.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
+import 'search_screen.dart';
 import '../widgets/browse_pane.dart';
 import '../widgets/focusable.dart';
 import '../widgets/similar_section.dart';
@@ -171,6 +172,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                               label: const Text('Otras fuentes'),
                             ),
                           OutlinedButton.icon(
+                            onPressed: () => searchEverywhere(context, cleanTitle(info.name).title),
+                            icon: const Icon(Icons.manage_search),
+                            label: const Text('Buscar en todo'),
+                          ),
+                          OutlinedButton.icon(
                             onPressed: () => history.markWatched(item, !watched),
                             icon: Icon(watched ? Icons.remove_done : Icons.done_all),
                             label: Text(watched ? 'Marcar como no vista' : 'Marcar como vista'),
@@ -185,6 +191,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                       if (resume != null) ...[
                         const SizedBox(height: 12),
                         SizedBox(width: 360, child: LinearProgressIndicator(value: history.progress(item.id))),
+                        if (history.entry(item.id)?.item.source case final s?) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Lo dejaste viéndolo desde otra fuente${s.label.isEmpty ? '' : ': ${s.label}'}',
+                            style: const TextStyle(color: Colors.white60),
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 24),
                       if (plot != null) Text(plot, style: const TextStyle(fontSize: 20, height: 1.4)),

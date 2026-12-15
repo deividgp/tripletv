@@ -170,7 +170,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                               children: [
                                 Text(e.item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                                 Text(
-                                  'Quedan ${formatDuration(e.duration - e.position)}',
+                                  'Quedan ${formatDuration(e.duration - e.position)}'
+                                  '${e.item.source == null ? '' : ' · otra fuente'}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 13, color: Colors.white60),
                                 ),
                               ],

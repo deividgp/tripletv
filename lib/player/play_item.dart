@@ -1,5 +1,26 @@
 import '../addons/addon.dart';
 
+/// The Stremio source a title was last played from (kept in the history so
+/// resuming can say so and offer it again).
+class SavedSource {
+  final String label;
+  final String url;
+  final Map<String, String>? headers;
+  const SavedSource(this.label, this.url, [this.headers]);
+
+  Map<String, dynamic> toJson() => {'label': label, 'url': url, if (headers != null) 'headers': headers};
+
+  static SavedSource? fromJson(Object? j) {
+    if (j is! Map || j['url'] is! String) return null;
+    final h = j['headers'];
+    return SavedSource(
+      j['label'] as String? ?? '',
+      j['url'] as String,
+      h is Map ? {for (final e in h.entries) '${e.key}': '${e.value}'} : null,
+    );
+  }
+}
+
 class PlayItem {
   /// Stable id within a list: `m:<streamId>`, `e:<episodeId>` or `l:<streamId>`.
   final String id;
@@ -19,6 +40,9 @@ class PlayItem {
   /// HTTP headers the source asks for (Stremio's proxyHeaders).
   final Map<String, String>? headers;
 
+  /// When played from a source: which one.
+  final SavedSource? source;
+
   const PlayItem({
     required this.id,
     required this.url,
@@ -29,6 +53,7 @@ class PlayItem {
     this.fromSource = false,
     this.listUrl,
     this.headers,
+    this.source,
   });
 
   /// What the history keeps: the list's link when there is one (a source's
@@ -44,8 +69,18 @@ class PlayItem {
           content: content.copyWith(streamUrl: listUrl),
           logo: logo,
           seriesId: seriesId,
+          source: source ?? SavedSource('', url, headers),
         )
-      : PlayItem(id: id, url: url, title: title, content: content, logo: logo, seriesId: seriesId, fromSource: true);
+      : PlayItem(
+          id: id,
+          url: url,
+          title: title,
+          content: content,
+          logo: logo,
+          seriesId: seriesId,
+          fromSource: true,
+          source: source ?? SavedSource('', url, headers),
+        );
 
   bool get isLive => content.kind == ContentKind.live;
 
@@ -56,6 +91,7 @@ class PlayItem {
     'logo': logo,
     'seriesId': seriesId,
     if (fromSource) 'fromSource': true,
+    if (source != null) 'source': source!.toJson(),
     'content': content.toJson(),
   };
 
@@ -66,6 +102,7 @@ class PlayItem {
     logo: j['logo'] as String?,
     seriesId: j['seriesId'] as int?,
     fromSource: j['fromSource'] == true,
+    source: SavedSource.fromJson(j['source']),
     content: ContentInfo.fromJson(Map<String, dynamic>.from(j['content'] as Map)),
   );
 }

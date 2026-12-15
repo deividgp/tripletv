@@ -12,8 +12,21 @@ import '../widgets/tv_text_field.dart';
 enum SearchScope { all, live, movies, series }
 
 /// Search over the whole list or one catalogue.
+/// The search, opened with [query] already typed (from a detail screen).
+Future<void> searchEverywhere(BuildContext context, String query) => Navigator.push(
+  context,
+  MaterialPageRoute(
+    builder: (_) => Scaffold(
+      appBar: AppBar(title: Text('Buscar «$query»')),
+      body: SearchScreen(initialQuery: query),
+    ),
+  ),
+);
+
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  /// Typed in from the start; the first result gets the focus.
+  final String? initialQuery;
+  const SearchScreen({super.key, this.initialQuery});
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -67,6 +80,10 @@ class _SearchScreenState extends State<SearchScreen> {
     // Build the indexes while the user types the first letters.
     context.read<CatalogIndex>().warm();
     _loadCategories();
+    if (widget.initialQuery case final q?) {
+      _query.text = q;
+      _run();
+    }
   }
 
   Future<void> _run() async {
@@ -110,6 +127,9 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  /// Opened with a query: the first result takes the focus.
+  bool get _focusFirst => widget.initialQuery != null && _query.text.trim() == widget.initialQuery;
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
@@ -124,7 +144,8 @@ class _SearchScreenState extends State<SearchScreen> {
               Expanded(
                 child: TvTextField(
                   controller: _query,
-                  autofocus: true,
+                  // From a detail screen the results take the focus (no keyboard).
+                  autofocus: widget.initialQuery == null,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
                     hintText: 'Busca un canal, una película o una serie',
@@ -166,11 +187,21 @@ class _SearchScreenState extends State<SearchScreen> {
                       // list does not push them out of sight.
                       if (_movies.isNotEmpty) ...[
                         _header('Películas', _movies.length),
-                        _posterWrap([for (final m in _movies) MoviePoster(m, section: _movieCats[m.categoryId])]),
+                        _posterWrap([
+                          for (final (i, m) in _movies.indexed)
+                            MoviePoster(m, section: _movieCats[m.categoryId], autofocus: i == 0 && _focusFirst),
+                        ]),
                       ],
                       if (_series.isNotEmpty) ...[
                         _header('Series', _series.length),
-                        _posterWrap([for (final s in _series) SeriesPoster(s, section: _seriesCats[s.categoryId])]),
+                        _posterWrap([
+                          for (final (i, s) in _series.indexed)
+                            SeriesPoster(
+                              s,
+                              section: _seriesCats[s.categoryId],
+                              autofocus: i == 0 && _movies.isEmpty && _focusFirst,
+                            ),
+                        ]),
                       ],
                       if (_live.isNotEmpty) ...[
                         _header('Directo', _live.length),

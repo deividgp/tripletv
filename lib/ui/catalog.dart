@@ -151,14 +151,31 @@ Future<void> playOtherSource(BuildContext context, PlayItem item) async {
 Future<void> openPlayer(BuildContext context, List<PlayItem> playlist, int index) async {
   (playlist, index) = await _withSeries(context, playlist, index);
   if (!context.mounted) return;
-  // A title that only came from a Stremio source: its old link has expired,
-  // choose a source again.
-  if (playlist[index].fromSource && playlist[index].listUrl == null) {
-    final s = await pickSource(context, playlist[index]);
-    if (s == null || !context.mounted) return;
-    playlist = [...playlist]..[index] = withSource(playlist[index], s);
+  final history = context.read<WatchHistory>();
+  final item = playlist[index];
+  final resume = history.resumePoint(item.id);
+  // Last watched from a Stremio source (and not a source chosen just now):
+  // say so, and let the user pick the list or that source.
+  final last = item.fromSource && item.listUrl != null ? null : history.entry(item.id)?.item.source;
+  if (resume != null && last != null) {
+    final r = await resumeFromSource(context, item, resume, last);
+    if (r == null || !context.mounted) return;
+    playlist = [...playlist]..[index] = r.$1;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlayerScreen(playlist: playlist, initialIndex: index, startAt: r.$2),
+      ),
+    );
+    return;
   }
-  final resume = context.read<WatchHistory>().resumePoint(playlist[index].id);
+  // A title that only came from a Stremio source and has no saved one:
+  // choose a source again.
+  if (item.fromSource && item.listUrl == null) {
+    final s = await pickSource(context, item);
+    if (s == null || !context.mounted) return;
+    playlist = [...playlist]..[index] = withSource(item, s);
+  }
   Duration? start;
   if (resume != null) {
     final choice = await showDialog<bool>(
@@ -187,6 +204,60 @@ Future<void> openPlayer(BuildContext context, List<PlayItem> playlist, int index
       builder: (_) => PlayerScreen(playlist: playlist, initialIndex: index, startAt: start),
     ),
   );
+}
+
+enum _ResumeWith { list, same, other, start }
+
+/// The resume question when the title was last watched from a Stremio
+/// source: the item to play (list or source) and where to start.
+@visibleForTesting
+Future<(PlayItem, Duration?)?> resumeFromSource(
+  BuildContext context,
+  PlayItem item,
+  Duration resume,
+  SavedSource last,
+) async {
+  // Seguir viendo of a title that is not in the list: there is only the source.
+  final hasList = !item.fromSource;
+  final label = last.label.isEmpty ? 'otra fuente' : last.label;
+  final choice = await showDialog<_ResumeWith>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      content: Text(
+        'Lo dejaste en ${formatDuration(resume)} viéndolo desde otra fuente:\n$label'
+        '${hasList ? '\n\nPuedes seguir con ella o volver a tu lista IPTV.' : ''}',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, _ResumeWith.start), child: const Text('Desde el principio')),
+        TextButton(onPressed: () => Navigator.pop(context, _ResumeWith.other), child: const Text('Elegir otra fuente')),
+        if (hasList)
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pop(context, _ResumeWith.list),
+            icon: const Icon(Icons.list),
+            label: const Text('Reanudar en la lista IPTV'),
+          ),
+        FilledButton.icon(
+          autofocus: true,
+          onPressed: () => Navigator.pop(context, _ResumeWith.same),
+          icon: const Icon(Icons.play_arrow),
+          label: Text('Reanudar con la misma fuente (${formatDuration(resume)})'),
+        ),
+      ],
+    ),
+  );
+  if (choice == null || !context.mounted) return null;
+  switch (choice) {
+    case _ResumeWith.same:
+      return (withSaved(item, last), resume);
+    case _ResumeWith.list:
+      return (item, resume);
+    case _ResumeWith.other || _ResumeWith.start:
+      if (choice == _ResumeWith.start && hasList) return (item, null);
+      final s = await pickSource(context, item);
+      if (s == null) return null;
+      return (withSource(item, s), choice == _ResumeWith.start ? null : resume);
+  }
 }
 
 // --- ratings & sorting ------------------------------------------------------
@@ -249,7 +320,8 @@ class MoviePoster extends StatelessWidget {
 
   /// The category it belongs to, shown under the year (search results).
   final String? section;
-  const MoviePoster(this.item, {super.key, this.section});
+  final bool autofocus;
+  const MoviePoster(this.item, {super.key, this.section, this.autofocus = false});
 
   @override
   Widget build(BuildContext context) {
@@ -271,6 +343,7 @@ class MoviePoster extends StatelessWidget {
       favorite: list.contains(ListKind.favorites, id),
       onLongPress: () => movieMenu(context, item),
       section: section,
+      autofocus: autofocus,
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MovieDetailScreen(item: item))),
     );
   }
@@ -279,7 +352,8 @@ class MoviePoster extends StatelessWidget {
 class SeriesPoster extends StatelessWidget {
   final SeriesItem item;
   final String? section;
-  const SeriesPoster(this.item, {super.key, this.section});
+  final bool autofocus;
+  const SeriesPoster(this.item, {super.key, this.section, this.autofocus = false});
 
   @override
   Widget build(BuildContext context) {
@@ -299,6 +373,7 @@ class SeriesPoster extends StatelessWidget {
       favorite: list.contains(ListKind.favorites, seriesKey(item)),
       onLongPress: () => seriesMenu(context, item),
       section: section,
+      autofocus: autofocus,
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SeriesDetailScreen(item: item))),
     );
   }
