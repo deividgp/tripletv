@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 import '../../addons/addon_manager.dart';
 import '../../stremio/explore_screen.dart';
 import '../../stremio/catalogs.dart';
-import '../../addons/ratings_service.dart';
 import '../../state/app_state.dart';
 import '../../state/category_pins.dart';
 import '../../state/channel_numbers.dart';
@@ -20,6 +19,7 @@ import '../widgets/update_dialog.dart';
 import 'content_filter_screen.dart';
 import 'guide_screen.dart';
 import 'history_screen.dart';
+import 'catalog_browsers.dart';
 import 'home_feed_screen.dart';
 import 'my_list_screen.dart';
 import 'search_screen.dart';
@@ -79,8 +79,14 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  /// Back on the remote: first to "Inicio", then press twice to leave.
+  /// Back on the remote: first to the side menu, then to "Inicio", then
+  /// press twice to leave.
   void _onBack() {
+    final f = FocusManager.instance.primaryFocus;
+    if (f != null && !_railNode.descendants.contains(f)) {
+      _focusRail();
+      return;
+    }
     if (_tab != HomeTab.feed) {
       setState(() => _tab = HomeTab.feed);
       return;
@@ -111,10 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final inRail = _railNode.descendants.contains(f);
     if (e.logicalKey == LogicalKeyboardKey.arrowLeft && !inRail) {
       if (f.focusInDirection(TraversalDirection.left)) return KeyEventResult.handled;
-      final items = _railNode.traversalDescendants.toList();
-      if (items.isEmpty) return null;
-      items[_railIndex(_tab).clamp(0, items.length - 1)].requestFocus();
-      return KeyEventResult.handled;
+      return _focusRail() ? KeyEventResult.handled : null;
     }
     if (e.logicalKey == LogicalKeyboardKey.arrowRight && inRail) {
       final ctx = _contentKey.currentContext;
@@ -125,6 +128,14 @@ class _HomeScreenState extends State<HomeScreen> {
       return target == null ? null : KeyEventResult.handled;
     }
     return null;
+  }
+
+  /// The side menu's entry for the section shown.
+  bool _focusRail() {
+    final items = _railNode.traversalDescendants.toList();
+    if (items.isEmpty) return false;
+    items[_railIndex(_tab).clamp(0, items.length - 1)].requestFocus();
+    return true;
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
@@ -165,7 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final app = context.watch<AppState>();
     final client = app.client!;
-    final ratings = context.read<RatingsService>();
     final myList = context.read<MyList>();
     final numbers = context.read<ChannelNumbers>();
     final filter = context.watch<ContentFilter>();
@@ -210,65 +220,9 @@ class _HomeScreenState extends State<HomeScreen> {
       HomeTab.search => const SearchScreen(),
       HomeTab.live => livePane(guide: false),
       HomeTab.guide => livePane(guide: true),
-      HomeTab.movies => BrowsePane<VodItem>(
-        key: ValueKey('vod$v'),
-        loadCategories: () async => filter.categories(CatalogKind.movies, await client.vodCategories()),
-        loadItems: (id) async =>
-            await filter.itemsAsync(CatalogKind.movies, await client.vodItems(id), (m) => m.name, (m) => m.categoryId),
-        onManageCategories: () => manageCategories(context, CatalogKind.movies, client.vodCategories),
-        pins: pins,
-        kind: CatalogKind.movies,
-        onHideCategory: (c) => filter.toggleCategory(CatalogKind.movies, c.id, true),
-        ratingFilter: RatingFilter(
-          ratingOf: (m) => ratings.cached(vodRatingRequest(m)),
-          prefetch: (items) => ratings.prefetch(items.take(400).map(vodRatingRequest)),
-          pending: () => ratings.pending,
-          listenable: ratings,
-        ),
-        nameOf: (v) => v.name,
-        sortListenable: ratings,
-        sorts: catalogSorts<VodItem>(
-          ratings: ratings,
-          request: vodRatingRequest,
-          name: (v) => v.name,
-          added: (v) => v.added,
-          year: (v) => v.year,
-          panelRating: (v) => v.rating,
-        ),
-        itemBuilder: (context, v, _, _) => MoviePoster(v),
-      ),
+      HomeTab.movies => moviesBrowser(context, key: ValueKey('vod$v')),
       HomeTab.explore => ExploreScreen(key: ValueKey('explore$v')),
-      HomeTab.series => BrowsePane<SeriesItem>(
-        key: ValueKey('series$v'),
-        loadCategories: () async => filter.categories(CatalogKind.series, await client.seriesCategories()),
-        loadItems: (id) async => await filter.itemsAsync(
-          CatalogKind.series,
-          await client.seriesItems(id),
-          (s) => s.name,
-          (s) => s.categoryId,
-        ),
-        onManageCategories: () => manageCategories(context, CatalogKind.series, client.seriesCategories),
-        pins: pins,
-        kind: CatalogKind.series,
-        onHideCategory: (c) => filter.toggleCategory(CatalogKind.series, c.id, true),
-        ratingFilter: RatingFilter(
-          ratingOf: (s) => ratings.cached(seriesRatingRequest(s)),
-          prefetch: (items) => ratings.prefetch(items.take(400).map(seriesRatingRequest)),
-          pending: () => ratings.pending,
-          listenable: ratings,
-        ),
-        nameOf: (s) => s.name,
-        sortListenable: ratings,
-        sorts: catalogSorts<SeriesItem>(
-          ratings: ratings,
-          request: seriesRatingRequest,
-          name: (s) => s.name,
-          added: (s) => s.added,
-          year: (s) => s.year,
-          panelRating: (s) => s.rating,
-        ),
-        itemBuilder: (context, s, _, _) => SeriesPoster(s),
-      ),
+      HomeTab.series => seriesBrowser(context, key: ValueKey('series$v')),
       HomeTab.myList => const MyListScreen(),
       HomeTab.history => const HistoryScreen(),
       HomeTab.settings => const SettingsScreen(),

@@ -158,6 +158,9 @@ List<StreamSource> parseStreams(String addonName, Map<String, dynamic> body) {
   ContentKind.live => null,
 };
 
+/// Cinemeta, Stremio's public catalogue of IMDb titles.
+const cinemetaBase = 'https://v3-cinemeta.strem.io';
+
 Future<Map<String, dynamic>> getStremioJson(h.Client client, String url, String userAgent) async {
   final res = await client.get(Uri.parse(url), headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 20));
   if (res.statusCode != 200) throw AddonException('error ${res.statusCode}');
@@ -202,7 +205,33 @@ extension StremioSources on AddonManager {
         if (r?.imdbId != null) return r!.imdbId;
       } catch (_) {}
     }
-    return null;
+    return cinemetaImdb(c.title, c.year, series: series);
+  }
+
+  /// Without TMDB or OMDb keys: Cinemeta's public search (no key). Only an
+  /// exact title in the right year counts (or the only exact title when the
+  /// year is unknown), so a different film is never picked.
+  Future<String?> cinemetaImdb(String title, int? year, {required bool series}) async {
+    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+    try {
+      final body = await getStremioJson(
+        http,
+        '$cinemetaBase/catalog/${series ? 'series' : 'movie'}/top/search=${Uri.encodeComponent(title)}.json',
+        userAgent,
+      );
+      final exact = [
+        for (final m in asList(body['metas']).map(asMap))
+          if (norm(asStr(m['name']) ?? '') == norm(title) && (asStr(m['id']) ?? '').startsWith('tt')) m,
+      ];
+      int? yearOf(Map<String, dynamic> m) =>
+          int.tryParse(RegExp(r'\d{4}').firstMatch('${m['releaseInfo'] ?? m['year'] ?? ''}')?.group(0) ?? '');
+      final hit = year != null
+          ? exact.where((m) => yearOf(m) == year).firstOrNull
+          : (exact.length == 1 ? exact.single : null);
+      return hit == null ? null : asStr(hit['id']);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Every stream addon at once; best quality first, then the biggest file.

@@ -10,7 +10,11 @@ import '../../state/my_list.dart';
 import '../../state/watch_history.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
+import 'search_screen.dart';
+import '../widgets/action_bar.dart';
+import '../widgets/catalog_places.dart';
 import '../widgets/focusable.dart';
+import '../widgets/track_info.dart';
 import '../widgets/similar_section.dart';
 import '../widgets/tv_actions.dart';
 
@@ -99,9 +103,37 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                MyListButtons(
-                  id: seriesKey(widget.item),
-                  item: () => SavedItem(seriesKey(widget.item), DateTime.now(), series: widget.item),
+                Builder(
+                  builder: (context) {
+                    final list = context.watch<MyList>();
+                    final key = seriesKey(widget.item);
+                    SavedItem saved() => SavedItem(key, DateTime.now(), series: widget.item);
+                    final later = list.contains(ListKind.later, key);
+                    final fav = list.contains(ListKind.favorites, key);
+                    // The episode list keeps the first focus.
+                    return ActionBar(
+                      autofocus: false,
+                      actions: [
+                        BarAction(
+                          later ? Icons.bookmark : Icons.bookmark_border,
+                          later ? 'Quitar de "Ver luego"' : 'Ver luego',
+                          () => list.toggle(ListKind.later, saved()),
+                          color: later ? Colors.amber : null,
+                        ),
+                        BarAction(
+                          fav ? Icons.favorite : Icons.favorite_border,
+                          fav ? 'Quitar de favoritos' : 'Favorito',
+                          () => list.toggle(ListKind.favorites, saved()),
+                          color: fav ? Colors.redAccent : null,
+                        ),
+                        BarAction(
+                          Icons.manage_search,
+                          'Buscar en todo el catálogo',
+                          () => searchEverywhere(context, cleanTitle(widget.item.name).title),
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
                 Expanded(
@@ -147,13 +179,36 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                     );
                   }
                   if (i == 0) {
+                    // One episode stands for the season: the next to watch.
+                    final probe = playlist.isEmpty ? null : playlist[firstPending < 0 ? 0 : firstPending];
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 16),
-                      child: Text(
-                        plot ?? '',
-                        maxLines: 5,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 20, height: 1.4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            plot ?? '',
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 20, height: 1.4),
+                          ),
+                          const SizedBox(height: 12),
+                          CatalogPlaces(
+                            series: true,
+                            id: widget.item.id,
+                            name: widget.item.name,
+                            year: info.year,
+                            categoryId: widget.item.categoryId,
+                          ),
+                          if (probe != null) ...[
+                            const SizedBox(height: 12),
+                            TrackInfo(
+                              url: probe.url,
+                              caption:
+                                  'Pistas de ${probe.content.season != null && probe.content.episode != null ? 'S${probe.content.season.toString().padLeft(2, '0')}E${probe.content.episode.toString().padLeft(2, '0')}' : 'este episodio'} (suelen ser las mismas en toda la temporada)',
+                            ),
+                          ],
+                        ],
                       ),
                     );
                   }

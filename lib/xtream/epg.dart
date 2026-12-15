@@ -20,14 +20,27 @@ class EpgProgram {
     return (t.difference(start).inSeconds / total).clamp(0.0, 1.0);
   }
 
-  /// Xtream sends listings with base64 titles/descriptions and either unix
-  /// timestamps or "yyyy-MM-dd HH:mm:ss" strings.
-  static List<EpgProgram> listFrom(dynamic listings) {
+  /// Xtream sends listings with base64 titles/descriptions, "yyyy-MM-dd
+  /// HH:mm:ss" strings in the server's time zone and unix timestamps. With
+  /// the server's UTC offset known the strings win: some panels compute the
+  /// timestamps as if the strings were UTC (the guide is then an hour or two
+  /// off).
+  static List<EpgProgram> listFrom(dynamic listings, {Duration? serverOffset}) {
     final out = <EpgProgram>[];
+    DateTime? server(String? s) {
+      if (serverOffset == null || s == null) return null;
+      final t = DateTime.tryParse('${s.replaceFirst(' ', 'T')}Z');
+      return t?.subtract(serverOffset).toLocal();
+    }
+
     for (final e in asList(listings)) {
       final m = asMap(e);
-      final start = _time(m['start_timestamp']) ?? _parseDate(asStr(m['start']));
-      final end = _time(m['stop_timestamp']) ?? _time(m['end_timestamp']) ?? _parseDate(asStr(m['end'] ?? m['stop']));
+      final start = server(asStr(m['start'])) ?? _time(m['start_timestamp']) ?? _parseDate(asStr(m['start']));
+      final end =
+          server(asStr(m['end'] ?? m['stop'])) ??
+          _time(m['stop_timestamp']) ??
+          _time(m['end_timestamp']) ??
+          _parseDate(asStr(m['end'] ?? m['stop']));
       final title = decodeEpgText(asStr(m['title']));
       if (start == null || end == null || title == null || !end.isAfter(start)) continue;
       out.add(EpgProgram(title: title, description: decodeEpgText(asStr(m['description'])), start: start, end: end));

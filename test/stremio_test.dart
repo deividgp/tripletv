@@ -124,6 +124,30 @@ void main() {
     expect(withSource(lone, src).forHistory().fromSource, isTrue);
   });
 
+  test('the history remembers which source was used, and it can be played again', () {
+    const content = ContentInfo(kind: ContentKind.movie, title: 'X', streamUrl: 'http://list/movie/1.mkv');
+    const item = PlayItem(id: 'm:1', url: 'http://list/movie/1.mkv', title: 'X', content: content);
+    const src = StreamSource(
+      addonName: 'Torrentio',
+      name: '[RD+] Torrentio\n4k HDR',
+      details: '',
+      url: 'https://debrid/x.mkv',
+      headers: {'Referer': 'r'},
+    );
+    final saved = PlayItem.fromJson(jsonDecode(jsonEncode(withSource(item, src).forHistory().toJson())));
+    expect(saved.url, 'http://list/movie/1.mkv', reason: 'the list stays the default');
+    expect(saved.source?.label, 'Torrentio 4k HDR');
+    expect(saved.source?.headers, {'Referer': 'r'});
+
+    final again = withSaved(saved, saved.source!);
+    expect(again.url, 'https://debrid/x.mkv');
+    expect(again.listUrl, 'http://list/movie/1.mkv');
+    expect(again.headers, {'Referer': 'r'});
+
+    // Played from the list afterwards: the source is forgotten.
+    expect(item.forHistory().source, isNull);
+  });
+
   test('stremio ids for movies and episodes', () {
     const ep = ContentInfo(kind: ContentKind.episode, title: 'Breaking Bad', season: 2, episode: 5, streamUrl: '');
     expect(stremioIdFor(ep, 'tt0903747'), (type: 'series', id: 'tt0903747:2:5'));
