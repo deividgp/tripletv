@@ -594,33 +594,6 @@ Future<void> assignChannelNumber(BuildContext context, LiveChannel channel) asyn
 }
 
 /// "Ver luego" and "Favoritos" toggles for detail screens.
-class MyListButtons extends StatelessWidget {
-  final String id;
-  final SavedItem Function() item;
-  const MyListButtons({super.key, required this.id, required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    final list = context.watch<MyList>();
-    final later = list.contains(ListKind.later, id);
-    final fav = list.contains(ListKind.favorites, id);
-    return Wrap(
-      spacing: 12,
-      children: [
-        OutlinedButton.icon(
-          onPressed: () => list.toggle(ListKind.later, item()),
-          icon: Icon(later ? Icons.bookmark : Icons.bookmark_border, color: later ? Colors.amber : null),
-          label: Text(later ? 'En "Ver luego"' : 'Ver luego'),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => list.toggle(ListKind.favorites, item()),
-          icon: Icon(fav ? Icons.favorite : Icons.favorite_border, color: fav ? Colors.redAccent : null),
-          label: Text(fav ? 'En favoritos' : 'Favorito'),
-        ),
-      ],
-    );
-  }
-}
 // --- long-press menus -----------------------------------------------------------
 
 void movieMenu(BuildContext context, VodItem item) {

@@ -13,7 +13,9 @@ import '../../state/watch_history.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
 import 'search_screen.dart';
+import '../widgets/action_bar.dart';
 import '../widgets/browse_pane.dart';
+import '../widgets/catalog_places.dart';
 import '../widgets/focusable.dart';
 import '../widgets/track_info.dart';
 import '../widgets/similar_section.dart';
@@ -132,62 +134,66 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 24),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          if (resume != null)
-                            FilledButton.icon(
-                              autofocus: true,
-                              onPressed: () => openPlayer(context, [item], 0),
-                              icon: const Icon(Icons.play_arrow),
-                              label: Text('Reanudar (${formatDuration(resume)})'),
+                      Builder(
+                        builder: (context) {
+                          final list = context.watch<MyList>();
+                          final key = movieKey(widget.item);
+                          SavedItem saved() => SavedItem(key, DateTime.now(), movie: widget.item);
+                          final later = list.contains(ListKind.later, key);
+                          final fav = list.contains(ListKind.favorites, key);
+                          return ActionBar(
+                            primary: BarAction(
+                              Icons.play_arrow,
+                              resume != null ? 'Reanudar (${formatDuration(resume)})' : 'Reproducir',
+                              () => openPlayer(context, [item], 0),
                             ),
-                          if (resume != null)
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                history.markWatched(item, false); // forget the position
-                                openPlayer(context, [item], 0);
-                              },
-                              icon: const Icon(Icons.replay),
-                              label: const Text('Desde el principio'),
-                            )
-                          else
-                            FilledButton.icon(
-                              autofocus: true,
-                              onPressed: () => openPlayer(context, [item], 0),
-                              icon: const Icon(Icons.play_arrow),
-                              label: const Text('Reproducir'),
-                            ),
-                          if (d?.trailerUrl != null)
-                            OutlinedButton.icon(
-                              onPressed: () =>
-                                  launchUrl(Uri.parse(d!.trailerUrl!), mode: LaunchMode.externalApplication),
-                              icon: const Icon(Icons.smart_display),
-                              label: const Text('Tráiler'),
-                            ),
-                          if (context.watch<AddonManager>().hasStreamAddons)
-                            OutlinedButton.icon(
-                              onPressed: () => playOtherSource(context, item),
-                              icon: const Icon(Icons.swap_horiz),
-                              label: const Text('Otras fuentes'),
-                            ),
-                          OutlinedButton.icon(
-                            onPressed: () => searchEverywhere(context, cleanTitle(info.name).title),
-                            icon: const Icon(Icons.manage_search),
-                            label: const Text('Buscar en todo'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => history.markWatched(item, !watched),
-                            icon: Icon(watched ? Icons.remove_done : Icons.done_all),
-                            label: Text(watched ? 'Marcar como no vista' : 'Marcar como vista'),
-                          ),
-                        ],
+                            actions: [
+                              if (resume != null)
+                                BarAction(Icons.replay, 'Desde el principio', () {
+                                  history.markWatched(item, false); // forget the position
+                                  openPlayer(context, [item], 0);
+                                }),
+                              if (d?.trailerUrl != null)
+                                BarAction(
+                                  Icons.smart_display,
+                                  'Tráiler',
+                                  () => launchUrl(Uri.parse(d!.trailerUrl!), mode: LaunchMode.externalApplication),
+                                ),
+                              if (context.watch<AddonManager>().hasStreamAddons)
+                                BarAction(Icons.swap_horiz, 'Otras fuentes', () => playOtherSource(context, item)),
+                              BarAction(
+                                later ? Icons.bookmark : Icons.bookmark_border,
+                                later ? 'Quitar de "Ver luego"' : 'Ver luego',
+                                () => list.toggle(ListKind.later, saved()),
+                                color: later ? Colors.amber : null,
+                              ),
+                              BarAction(
+                                fav ? Icons.favorite : Icons.favorite_border,
+                                fav ? 'Quitar de favoritos' : 'Favorito',
+                                () => list.toggle(ListKind.favorites, saved()),
+                                color: fav ? Colors.redAccent : null,
+                              ),
+                              BarAction(
+                                watched ? Icons.remove_done : Icons.done_all,
+                                watched ? 'Marcar como no vista' : 'Marcar como vista',
+                                () => history.markWatched(item, !watched),
+                                color: watched ? Colors.lightGreenAccent : null,
+                              ),
+                              BarAction(
+                                Icons.manage_search,
+                                'Buscar este título en todo el catálogo',
+                                () => searchEverywhere(context, cleanTitle(info.name).title),
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                      const SizedBox(height: 12),
-                      MyListButtons(
-                        id: movieKey(widget.item),
-                        item: () => SavedItem(movieKey(widget.item), DateTime.now(), movie: widget.item),
+                      CatalogPlaces(
+                        series: false,
+                        id: widget.item.id,
+                        name: info.name,
+                        year: info.year,
+                        categoryId: widget.item.categoryId,
                       ),
                       if (resume != null) ...[
                         const SizedBox(height: 12),

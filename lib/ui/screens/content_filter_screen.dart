@@ -268,13 +268,17 @@ class _ContentFilterScreenState extends State<ContentFilterScreen> {
 Future<void> manageCategories(BuildContext context, CatalogKind kind, Future<List<Category>> Function() load) async {
   final all = await load();
   if (!context.mounted) return;
+  final filter = context.read<ContentFilter>();
+  // Applied when the dialog closes: applying each tap rebuilt the catalogue
+  // behind the dialog, which then took the focus away from the list.
+  final before = {...?filter.config.hiddenCategories[kind]};
+  final hidden = {...before};
   await showDialog<void>(
     context: context,
     builder: (context) {
       var query = '';
       return StatefulBuilder(
         builder: (context, setState) {
-          final filter = context.watch<ContentFilter>();
           final shown = all.where((c) => c.name.toLowerCase().contains(query)).toList();
           return AlertDialog(
             title: const Text('Ocultar categorías'),
@@ -297,14 +301,14 @@ Future<void> manageCategories(BuildContext context, CatalogKind kind, Future<Lis
                       itemCount: shown.length,
                       itemBuilder: (context, i) {
                         final c = shown[i];
-                        final manual = filter.config.hiddenCategories[kind]?.contains(c.id) ?? false;
+                        final manual = hidden.contains(c.id);
                         final auto = !manual && filter.hidesName(c.name);
                         return CheckboxListTile(
                           visualDensity: VisualDensity.compact,
                           value: !(manual || auto),
                           title: Text(c.name),
                           subtitle: auto ? const Text('Oculta por un filtro automático o un patrón') : null,
-                          onChanged: auto ? null : (v) => filter.toggleCategory(kind, c.id, !v!),
+                          onChanged: auto ? null : (v) => setState(() => v! ? hidden.remove(c.id) : hidden.add(c.id)),
                         );
                       },
                     ),
@@ -318,4 +322,7 @@ Future<void> manageCategories(BuildContext context, CatalogKind kind, Future<Lis
       );
     },
   );
+  if (hidden.length != before.length || !hidden.containsAll(before)) {
+    filter.update(filter.config.copyWith(hiddenCategories: {...filter.config.hiddenCategories, kind: hidden}));
+  }
 }

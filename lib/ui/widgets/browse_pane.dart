@@ -88,6 +88,12 @@ class BrowsePane<T> extends StatefulWidget {
   /// Shown above the items (e.g. the time ruler of the guide).
   final Widget? header;
 
+  /// Opens on this category (from a detail screen's "where it is") and
+  /// scrolls to the first item [initialItem] accepts; [itemBuilder] gives
+  /// that item the focus.
+  final String? initialCategory;
+  final bool Function(T)? initialItem;
+
   const BrowsePane({
     super.key,
     required this.loadCategories,
@@ -104,6 +110,8 @@ class BrowsePane<T> extends StatefulWidget {
     this.onHideCategory,
     this.ratingFilter,
     this.header,
+    this.initialCategory,
+    this.initialItem,
   });
 
   @override
@@ -213,6 +221,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     _catsFocus.dispose();
     FocusManager.instance.removeListener(_trackItemFocus);
     _itemsFocus.dispose();
+    _gridScroll?.dispose();
     super.dispose();
   }
 
@@ -229,7 +238,9 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
       setState(() => _categories = c);
       final firstPinned = widget.pinned.indexWhere((p) => p.items().isNotEmpty);
       final ordered = _ordered(c);
-      if (firstPinned >= 0) {
+      if (widget.initialCategory != null && c.any((x) => x.id == widget.initialCategory)) {
+        _select(widget.initialCategory!);
+      } else if (firstPinned >= 0) {
         _select(_pinnedId(firstPinned));
       } else if (ordered.isNotEmpty) {
         _select(ordered.first.id);
@@ -276,7 +287,8 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
       onLongPress: special || (!canPin && widget.onHideCategory == null) ? null : () => _categoryMenu(c),
       child: ListTile(
         // Start the remote on the selected category when the screen opens.
-        autofocus: sel,
+        // (Not when opened on an item: that item takes it.)
+        autofocus: sel && widget.initialItem == null,
         focusNode: _catNode(c.id),
         visualDensity: VisualDensity.compact,
         selected: sel,
@@ -533,19 +545,27 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     );
   }
 
+  /// Opened on an item: the grid starts scrolled to its row (once).
+  ScrollController? _startAt(List<T> items, double width) {
+    final match = widget.initialItem;
+    if (match == null || _started) return null;
+    _started = true;
+    final i = items.indexWhere(match);
+    if (i < 0) return null;
+    const extent = 170.0, gap = 16.0, pad = 16.0;
+    final inner = width - 2 * pad;
+    final cols = ((inner + gap) / (extent + gap)).ceil().clamp(1, 1000);
+    final cellW = (inner - (cols - 1) * gap) / cols;
+    final rowH = cellW / (2 / 3.7) + gap;
+    return ScrollController(initialScrollOffset: ((i ~/ cols) - 1).clamp(0, 1 << 30) * rowH);
+  }
+
+  bool _started = false;
+  ScrollController? _gridScroll;
+
   Widget _list(List<T> items) {
     return widget.grid
-        ? GridView.builder(
-            padding: const EdgeInsets.all(16),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 170,
-              childAspectRatio: 2 / 3.7,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-            ),
-            itemCount: items.length,
-            itemBuilder: (c, i) => widget.itemBuilder(c, items[i], items, i),
-          )
+        ? LayoutBuilder(builder: (context, box) => _grid(items, _gridScroll ??= _startAt(items, box.maxWidth)))
         : ListView.builder(
             padding: const EdgeInsets.all(12),
             itemCount: items.length,
@@ -555,6 +575,20 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
             ),
           );
   }
+
+  Widget _grid(List<T> items, ScrollController? controller) => GridView.builder(
+    // The start position belongs to the category it was opened on.
+    controller: _selected == widget.initialCategory ? controller : null,
+    padding: const EdgeInsets.all(16),
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 170,
+      childAspectRatio: 2 / 3.7,
+      crossAxisSpacing: 16,
+      mainAxisSpacing: 16,
+    ),
+    itemCount: items.length,
+    itemBuilder: (c, i) => widget.itemBuilder(c, items[i], items, i),
+  );
 }
 
 class _NoListenable implements Listenable {

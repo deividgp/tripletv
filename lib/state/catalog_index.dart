@@ -32,6 +32,13 @@ class IndexedCatalog<T> {
     return out;
   }
 
+  /// Every entry of the same work (the panel's copies in other categories:
+  /// 4K, another language…): same clean title, year within one.
+  List<T> copies(String title, int? year) => [
+    for (final i in _byTitle[titleKey(title)] ?? const <int>[])
+      if (year == null || _years[i] == null || (_years[i]! - year).abs() <= 1) items[i],
+  ];
+
   /// The catalogue entry for a work found elsewhere (TMDB...): by TMDB id when
   /// the panel has it, otherwise by title (any of [titles]) and year (±1).
   T? match({String? tmdbId, required Iterable<String> titles, int? year}) {

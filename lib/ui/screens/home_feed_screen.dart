@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../addons/ratings_service.dart';
@@ -380,7 +381,18 @@ class _Row extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             itemCount: children.length,
             separatorBuilder: (_, _) => const SizedBox(width: 16),
-            itemBuilder: (_, i) => children[i],
+            // → on the last card stays there: the nearest card to the right
+            // was in another row, so the focus jumped rows.
+            itemBuilder: (_, i) => i < children.length - 1
+                ? children[i]
+                : Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: (_, e) => e is! KeyUpEvent && e.logicalKey == LogicalKeyboardKey.arrowRight
+                        ? KeyEventResult.handled
+                        : KeyEventResult.ignored,
+                    child: children[i],
+                  ),
           ),
         ),
       ),
