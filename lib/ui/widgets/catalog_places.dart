@@ -75,6 +75,15 @@ class _CatalogPlacesState extends State<CatalogPlaces> {
       final fold = !_all && ordered.length > _shown + 1;
       final places = fold ? ordered.take(_shown).toList() : ordered;
       final scheme = Theme.of(context).colorScheme;
+      // The remote's focus must be obvious on a TV (the default barely shows).
+      final focusFill = WidgetStateProperty.resolveWith<Color?>(
+        (s) => s.contains(WidgetState.focused) ? scheme.primary.withValues(alpha: 0.45) : null,
+      );
+      final focusSide = WidgetStateBorderSide.resolveWith(
+        (s) => s.contains(WidgetState.focused)
+            ? const BorderSide(color: Colors.white, width: 2)
+            : BorderSide(color: scheme.outlineVariant),
+      );
       return Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -87,6 +96,8 @@ class _CatalogPlacesState extends State<CatalogPlaces> {
           for (final (i, p) in places.indexed)
             ActionChip(
               focusNode: i == _shown ? _firstMore : null,
+              color: focusFill,
+              side: focusSide,
               avatar: Icon(
                 p.id == widget.id ? Icons.folder_open : Icons.folder_outlined,
                 size: 18,
@@ -104,6 +115,8 @@ class _CatalogPlacesState extends State<CatalogPlaces> {
             ),
           if (fold)
             ActionChip(
+              color: focusFill,
+              side: focusSide,
               avatar: const Icon(Icons.expand_more, size: 18),
               label: Text('${ordered.length - _shown} más', style: const TextStyle(fontSize: 14)),
               onPressed: () {

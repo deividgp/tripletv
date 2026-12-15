@@ -302,13 +302,23 @@ Future<void> manageCategories(BuildContext context, CatalogKind kind, Future<Lis
                       itemBuilder: (context, i) {
                         final c = shown[i];
                         final manual = hidden.contains(c.id);
-                        final auto = !manual && filter.hidesName(c.name);
+                        final byPattern = filter.hidesName(c.name);
+                        // Only a pattern hides it: nothing to switch here. One hidden by
+                        // hand when the dialog opened stays switchable even if a pattern
+                        // hides it too (it used to lock, and the focus was lost).
+                        final locked = byPattern && !before.contains(c.id);
                         return CheckboxListTile(
                           visualDensity: VisualDensity.compact,
-                          value: !(manual || auto),
+                          value: locked ? false : !manual,
                           title: Text(c.name),
-                          subtitle: auto ? const Text('Oculta por un filtro automático o un patrón') : null,
-                          onChanged: auto ? null : (v) => setState(() => v! ? hidden.remove(c.id) : hidden.add(c.id)),
+                          subtitle: byPattern
+                              ? Text(
+                                  locked
+                                      ? 'Oculta por un filtro automático o un patrón'
+                                      : 'También la oculta un filtro automático o un patrón',
+                                )
+                              : null,
+                          onChanged: locked ? null : (v) => setState(() => v! ? hidden.remove(c.id) : hidden.add(c.id)),
                         );
                       },
                     ),
