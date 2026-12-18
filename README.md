@@ -38,13 +38,24 @@ reemplazando el archivo.
 
 - Varias listas Xtream (servidor, usuario, contraseña) con reconexión automática a la última.
 - **Inicio «Para ti»**: seguir viendo, canales favoritos y «Mis números», ver luego, mejor valoradas en IMDb y novedades.
-- **Guía de programación** (EPG de Xtream): ahora/después en los canales y el reproductor, y guía en rejilla.
+- **Guía de programación** (EPG de Xtream):
+  - en **Directo**, los canales con guía llevan la etiqueta **GUÍA** y lo que emiten ahora con su progreso;
+  - la sección **Guía** es una rejilla de horarios con solo las categorías y canales que tienen guía;
+  - al cambiar de canal, un **resumen al estilo de la tele por cable** (número, logo, hora, lo que se emite con horario, progreso, tiempo restante y sinopsis, y lo siguiente); la tecla **Info** del mando lo vuelve a mostrar;
+  - los canales sin guía propia usan la de un **canal gemelo del mismo país** («ES: LA 1 HD» la de «M+: LA 1»), nunca la de otro país con otra programación;
+  - horas en la zona horaria del servidor (algunos paneles dan las marcas de tiempo desplazadas);
+  - si una dirección de la lista no da la guía (hay espejos que responden con error), se pide a las otras.
 - **Mis números**: asigna canales a números y ve directo a ellos tecleando el número; canal anterior.
 - Directo, Películas y Series con categorías, filtro de texto, fichas y temporadas/episodios.
+- **Fichas** con botones compactos (el principal con texto, el resto iconos con su nombre debajo al enfocarlos):
+  reproducir o reanudar, desde el principio, tráiler, otras fuentes, ver luego, favorito, visto y **buscar el título en todo el catálogo**;
+  - **«En tu catálogo»**: las categorías donde está ese título (otro idioma, 4K…), con un clic a cada una;
+  - **pistas de audio y subtítulos incluidos** en el archivo, leídas en segundo plano (idioma, 5.1, forzados, para sordos…).
 - **Categorías fijadas** arriba del todo, en el orden en que las fijes.
 - Portadas con **nota de IMDb** y año. Se puede ordenar por nota IMDb, por fecha de inclusión en la lista, por año de estreno o por nombre, y **filtrar por nota mínima**.
 - **Menú con pulsación larga** (mantener OK o clic derecho): ver, favoritos, asignar número, ocultar la categoría, quitar del historial, marcar episodios como vistos hasta ese.
-- **Buscador** global o por catálogo (Directo, Películas, Series), sin distinguir acentos.
+- **Buscador** global o por catálogo (Directo, Películas, Series), sin distinguir acentos, con la categoría de cada resultado.
+  Con Torrentio (u otro addon de fuentes) instalado, una pestaña **Torrentio** busca películas y series que no están en tu lista.
 - **Historial** con progreso: reanudar donde lo dejaste, marcas de visto/en curso en portadas y episodios, quitar elementos o vaciarlo.
 - **Mi lista**: *Ver luego* (las películas se quitan solas al terminarlas) y *Favoritos*; los canales favoritos salen como categoría propia en Directo.
 - **Filtros de contenido**: ocultar categorías a mano, por patrón (`AR*`, `*ADULT*`, `/regex/`), por alfabeto (árabe, cirílico…) o por prefijo de país detectado automáticamente.
@@ -62,9 +73,13 @@ reemplazando el archivo.
 - 15 fondos a elegir: nebulosas, synthwave, aurora boreal, planeta anillado, lluvia de estrellas, sala de cine, fondo marino, bosque de luciérnagas, ciudad de noche, agujero negro, luces bokeh… o liso.
 - Tipografía Manrope (OFL), con todo el texto 2 puntos más grande.
 - Interfaz manejable con mando de TV (D-pad, OK, Atrás, CH+/CH−), teclado y ratón. En la tele, los campos de texto no abren el teclado hasta que pulsas OK sobre ellos.
+  Atrás lleva primero al menú lateral; al subir por una lista vuelve a verse su cabecera.
+- **Se ve igual en cualquier tele Android**: la interfaz se dibuja a 1280 puntos de ancho y se escala a la pantalla, sea cual sea la densidad que declare la tele; el menú lateral se encoge si la pantalla es más baja.
+  **Ajustes → Margen de pantalla** (0–5 %) para teles que recortan los bordes.
 - Reproductor:
   - pistas de **audio** del stream, con idiomas preferidos que se eligen solos;
   - **subtítulos** incrustados, cargar un archivo `.srt/.ass/.vtt`, escribir el retraso a mano y **sincronizar como en VLC** (botones *Audio escuchado* y *Texto visto*, o teclas H y J); los subtítulos **suben al mostrar los controles** para no quedar tapados;
+  - **aspecto de los subtítulos** (**Ajustes → Aspecto de los subtítulos**, o *Aspecto…* en el panel de subtítulos): tipografía (Manrope, Roboto, Open Sans, Atkinson Hyperlegible, Fira Sans estrecha, Noto Serif), tamaño, negrita, color, borde con grosor y color, sombra, fondo por línea o en recuadro con color y opacidad, y altura en la pantalla, con una muestra a escala que cambia al momento;
   - **saltar intro/créditos** (capítulos del archivo o intro marcada a mano una vez por serie);
   - botón **Volver** y, en Windows y Linux, **pantalla completa** (botón o doble clic);
   - **panel de información** del vídeo: códec, resolución, fps, frecuencia de la pantalla, decodificación por hardware, fotogramas perdidos, bitrate, audio y búfer;
@@ -73,14 +88,44 @@ reemplazando el archivo.
   - **reconexión automática** del directo y **siguiente episodio con cuenta atrás**;
   - zapping (↑/↓ en directo); **barra de avance** a la que se entra con ↑: con ←/→ mueves un marcador que acelera si mantienes pulsado y salta una sola vez al soltar; ±10 s y paso al siguiente episodio al acabar;
   - en Android TV, **frecuencia de la pantalla ajustada al vídeo** (23,976/25/50 Hz) para un movimiento fluido, y pausa al salir de la app;
-  - subtítulos (y su retraso) guardados por título: al volver a verlo se cargan los mismos, sin buscar ni gastar cuota.
+  - subtítulos (y su retraso) guardados por título: al volver a verlo se cargan los mismos, sin buscar ni gastar cuota;
+  - si dejaste algo a medias viéndolo **desde otra fuente** (Torrentio…), al reanudar te dice desde cuál y te deja elegir: la misma, la de tu lista IPTV u otra.
 - **Addons**:
   - **OpenSubtitles** (integrado): API REST v1 de opensubtitles.com. Busca por TMDB/IMDb id, por
     título y por *hash* del archivo, que se calcula con dos peticiones HTTP Range y da
     subtítulos sincronizados con ese archivo exacto.
   - **TMDB** (fichas en español, reparto, tráiler, IMDb id exacto), **MDBList** (IMDb + Rotten Tomatoes + Metacritic + Letterboxd), **OMDb** (nota IMDb), **SubDL** y **OpenSubtitles.org** (más subtítulos), **Contenido similar**, **Saltar intro**.
+  - **Traducción automática (DeepL)**: si no hay subtítulos en tu idioma, ofrece los de otro idioma
+    traducidos (marcados como traducción). Necesita una API key de DeepL (la gratuita sirve).
+  - El español latino de OpenSubtitles (y sus otros códigos de español) cuenta como español.
   - **Addons remotos** que se instalan con una URL de `manifest.json` (protocolo de addons de
-    Stremio, recurso `subtitles`). Para usarlos se convierte el TMDB id del panel a IMDb id.
+    Stremio): de **subtítulos**, de **fuentes** y de **catálogos** (ver más abajo). Para usarlos se
+    convierte el TMDB id del panel a IMDb id.
+
+## Fuentes y catálogos Stremio (Torrentio, Cinemeta…)
+
+TripleTV habla el protocolo abierto de addons de Stremio. Con un addon de fuentes como Torrentio:
+
+- **Otras fuentes** en las fichas de películas y episodios: lista de enlaces de los addons, con
+  calidad, tamaño e idiomas; los que ya están en la caché del servicio de debrid (`[RD+]`) van
+  primero. Sirve también cuando tu lista tiene el título pero va mal.
+- **Explorar** (menú lateral, aparece con un addon de catálogos como Cinemeta): populares y
+  novedades de cada catálogo, con su ficha; si el título está en tu lista IPTV se ofrece primero.
+- **Pestaña Torrentio en el buscador**: busca en Cinemeta cualquier película o serie y abre su
+  ficha con las fuentes y, en las series, sus temporadas y episodios.
+
+Solo se reproducen **enlaces directos**: los addons de torrent sirven configurados con
+**Real-Debrid** (o un servicio parecido), que convierte el torrent en un enlace HTTP. TripleTV no
+descarga ni comparte torrents. Las claves que lleve la URL del addon no se muestran en pantalla, y
+las fuentes pasan por la VPN de la app cuando está activa. Los filtros de contenido también se
+aplican aquí.
+
+Para instalar Torrentio: configúralo en torrentio.strem.fun con tu clave de Real-Debrid, copia la
+URL del `manifest.json` que genera y pégala en **Ajustes → Addons → Instalar desde URL**. Todo esto
+se puede apagar de golpe con el interruptor **Fuentes y catálogos Stremio** de la misma pantalla.
+
+*Stremio es una marca de sus dueños; TripleTV no tiene relación con ellos y solo usa su protocolo de
+addons, que es abierto.*
 
 ## Configurar las valoraciones de IMDb
 
@@ -151,7 +196,8 @@ lib/
     os_hash.dart                hash de OpenSubtitles sobre HTTP Range
     builtin/opensubtitles_addon.dart
     remote/stremio_addon.dart
-  player/                       pantalla del reproductor y panel de búsqueda de subtítulos
+  player/                       reproductor, búsqueda y aspecto de subtítulos, pistas del archivo
+  stremio/                      fuentes, catálogos (Explorar) y fichas de addons de Stremio
   core/vpn.dart                 túnel WireGuard: arranque, modos, Cloudflare WARP, proxy de la app
 tool/tunnel/                    tvtunnel (Go): WireGuard en espacio de usuario + proxy HTTP local
   ui/                           pantallas y widgets enfocables
@@ -165,5 +211,6 @@ muestra sin más código.
 
 ## Licencia
 
-[GPL-3.0](LICENSE). Usa [media_kit](https://github.com/media-kit/media-kit) y libmpv/FFmpeg, y la
-fuente Manrope (SIL Open Font License).
+[GPL-3.0](LICENSE). Usa [media_kit](https://github.com/media-kit/media-kit) y libmpv/FFmpeg, y las
+fuentes Manrope, Roboto, Open Sans, Atkinson Hyperlegible, Fira Sans Condensed y Noto Serif (SIL
+Open Font License; licencias en `assets/fonts/subtitles`).
