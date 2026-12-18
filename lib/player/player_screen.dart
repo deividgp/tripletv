@@ -44,7 +44,7 @@ double? snapFrameRate(double fps) {
   return best;
 }
 
-enum _Panel { none, audio, subtitles, search, info, subStyle }
+enum _Panel { none, audio, subtitles, search, info, subStyle, channels }
 
 class PlayerScreen extends StatefulWidget {
   final List<PlayItem> playlist;
@@ -295,6 +295,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _nextFocus.dispose();
     _lifecycle?.dispose();
     _delayCtrl.dispose();
+    _channelScroll?.dispose();
     if (_displayHz != null) _display.invokeMethod('matchFrameRate', 0).catchError((_) => null);
     _watchdog?.cancel();
     _numTimer?.cancel();
@@ -1107,7 +1108,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   FocusNode? _panelOpener;
   final _panelScope = FocusScopeNode(debugLabel: 'player-panel');
 
+  /// The channel list's position, made when it opens (on the channel playing).
+  ScrollController? _channelScroll;
+
   void _openPanel(_Panel p) {
+    if (p == _Panel.channels) {
+      _channelScroll?.dispose();
+      _channelScroll = null;
+    }
     _hideTimer?.cancel();
     final f = FocusManager.instance.primaryFocus;
     if (_panel == _Panel.none && f != null && !_panelScope.descendants.contains(f)) _panelOpener = f;
@@ -1123,7 +1131,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final rows = _panelScope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal);
       // The track in use when there is one (Desactivados was taken first, one OK
       // away from turning the subtitles off).
-      final current = rows.where((n) => n.context?.findAncestorWidgetOfExactType<_TrackTile>()?.selected == true);
+      final current = rows.where(
+        (n) =>
+            n.context?.findAncestorWidgetOfExactType<_TrackTile>()?.selected == true ||
+            n.context?.findAncestorWidgetOfExactType<_CurrentRow>() != null,
+      );
       (current.firstOrNull ?? rows.firstOrNull)?.requestFocus();
     });
   }
@@ -1241,6 +1253,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } else if (k == LogicalKeyboardKey.space) {
       _player.playOrPause();
       _showOverlay(focusButtons: false);
+    } else if (live && k == LogicalKeyboardKey.arrowLeft && _playlist.length > 1) {
+      // ← in live: the channel list, to change without leaving the picture.
+      _openPanel(_Panel.channels);
     } else if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
       live ? _showOverlay() : _scrub(k == LogicalKeyboardKey.arrowRight, repeat: e is KeyRepeatEvent);
     } else if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.pageUp) {
@@ -1673,6 +1688,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       if (!live) _OsdButton(icon: Icons.forward_10, tooltip: '+10 s', onTap: () => _seek(10)),
                       if (_playlist.length > 1)
                         _OsdButton(icon: Icons.skip_next, tooltip: 'Siguiente', onTap: () => _zap(1)),
+                      if (live && _playlist.length > 1)
+                        _OsdButton(
+                          icon: Icons.list,
+                          label: 'Canales',
+                          tooltip: 'Lista de canales (también con ←)',
+                          onTap: () => _openPanel(_Panel.channels),
+                        ),
                       const Spacer(),
                       _OsdButton(
                         icon: Icons.audiotrack,
@@ -1928,6 +1950,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
           onPick: (r) async {
             await _loadResult(r);
             if (mounted) _closePanel();
+          },
+        );
+      case _Panel.channels:
+        title = 'Canales · ${_playlist.length}';
+        const rowH = 64.0;
+        body = ListView.builder(
+          // Opens on the channel playing, a few rows down from the top.
+          controller: _channelScroll ??= ScrollController(
+            initialScrollOffset: ((_index - 3) * rowH).clamp(0, double.infinity),
+          ),
+          itemExtent: rowH,
+          itemCount: _playlist.length,
+          itemBuilder: (context, i) {
+            final it = _playlist[i];
+            final row = _ChannelRow(
+              item: it,
+              number: i + 1,
+              playing: i == _index,
+              onTap: () {
+                _closePanel();
+                if (i != _index) _go(_playlist, i);
+              },
+            );
+            return i == _index ? _CurrentRow(child: row) : row;
           },
         );
       case _Panel.subStyle:
@@ -2685,4 +2731,76 @@ class _LiveBanner extends StatelessWidget {
       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: color),
     ),
   );
+}
+
+/// Marks the row the panel opens on (the channel playing).
+class _CurrentRow extends StatelessWidget {
+  final Widget child;
+  const _CurrentRow({required this.child});
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// A channel in the player's list: number, logo, name and what is on now.
+class _ChannelRow extends StatelessWidget {
+  final PlayItem item;
+  final int number;
+  final bool playing;
+  final VoidCallback onTap;
+  const _ChannelRow({required this.item, required this.number, required this.playing, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final streamId = int.tryParse(item.id.substring(2)) ?? 0;
+    final now = context.watch<EpgService>().nowNext(streamId)?.now;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: FocusableCard(
+        radius: 10,
+        focusScale: 1.0,
+        onTap: onTap,
+        child: Container(
+          color: playing ? accent.withValues(alpha: 0.18) : null,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 40,
+                child: Text(
+                  '$number',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: playing ? accent : Colors.white54, fontWeight: FontWeight.w700),
+                ),
+              ),
+              SizedBox(width: 48, height: 32, child: NetImage(item.logo, fit: BoxFit.contain, cacheWidth: 96)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 16, color: playing ? accent : null),
+                    ),
+                    if (now != null)
+                      Text(
+                        now.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13, color: Colors.white60),
+                      ),
+                  ],
+                ),
+              ),
+              if (playing) Icon(Icons.play_arrow, size: 18, color: accent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
