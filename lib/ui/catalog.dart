@@ -439,10 +439,13 @@ class ChannelTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 19),
                         ),
-                        if (channel.epgChannelId != null) _NowLine(streamId: channel.id),
+                        // Its own guide or a twin channel's (EpgService decides; no request
+                        // for channels that have neither).
+                        _NowLine(streamId: channel.id),
                       ],
                     ),
                   ),
+                  _GuideBadge(streamId: channel.id),
                   if (section != null)
                     Padding(
                       padding: const EdgeInsets.only(left: 12, right: 12),
@@ -475,6 +478,43 @@ class ChannelTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "GUÍA" on channels whose programme guide arrived, so they can be told
+/// apart at a glance from the ones without.
+class _GuideBadge extends StatelessWidget {
+  final int streamId;
+  const _GuideBadge({required this.streamId});
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.watch<EpgService>().hasGuide(streamId) != true) return const SizedBox.shrink();
+    final accent = Theme.of(context).colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(left: 12, right: 8),
+      child: Tooltip(
+        message: 'Tiene guía de programación',
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            border: Border.all(color: accent.withValues(alpha: 0.7)),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.view_timeline_outlined, size: 14, color: accent),
+              const SizedBox(width: 4),
+              Text(
+                'GUÍA',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: accent, letterSpacing: 0.6),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

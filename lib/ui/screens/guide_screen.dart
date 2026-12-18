@@ -123,8 +123,8 @@ class GuideRow extends StatelessWidget {
     final epg = context.watch<EpgService>();
     final myNumber = context.watch<ChannelNumbers>().numberOf(channel);
     final to = from.add(guideSpan);
-    // Channels without a guide id never have programmes: do not ask.
-    final programs = channel.epgChannelId == null ? const <EpgProgram>[] : epg.range(channel.id, from, to);
+    // Its own guide or a twin's; channels with neither are not asked.
+    final programs = epg.range(channel.id, from, to);
     final now = DateTime.now();
     final scheme = Theme.of(context).colorScheme;
 

@@ -333,7 +333,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                     Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     Builder(
                       builder: (context) {
-                        final now = c.epgChannelId == null ? null : context.watch<EpgService>().nowNext(c.id)?.now;
+                        final now = context.watch<EpgService>().nowNext(c.id)?.now;
                         return Text(
                           now?.title ?? '',
                           maxLines: 1,
