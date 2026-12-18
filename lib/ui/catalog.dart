@@ -8,6 +8,7 @@ import '../player/play_item.dart';
 import '../player/track_probe.dart';
 import '../player/player_screen.dart';
 import '../state/app_state.dart';
+import '../state/genre_index.dart';
 import '../state/catalog_index.dart';
 import '../state/channel_numbers.dart';
 import '../state/epg_service.dart';
@@ -313,6 +314,16 @@ List<SortOption<T>> catalogSorts<T>({
     ),
     SortOption('Añadidas recientemente', compare: (a, b) => desc(added(a), added(b))),
     SortOption('Año de estreno', compare: (a, b) => desc(year(a), year(b))),
+    // One heading per year, the best rated first within it.
+    SortOption(
+      'Agrupadas por año',
+      compare: (a, b) {
+        final y = desc(year(a), year(b));
+        return y != 0 ? y : byImdb(a, b);
+      },
+      prepare: prefetch,
+      section: (t) => year(t)?.toString() ?? 'Sin año',
+    ),
     SortOption('Nombre (A-Z)', compare: (a, b) => name(a).toLowerCase().compareTo(name(b).toLowerCase())),
   ];
 }
@@ -334,7 +345,10 @@ class MoviePoster extends StatelessWidget {
     final list = context.watch<MyList>();
     final req = vodRatingRequest(item);
     final id = 'm:${item.id}';
+    final client = context.read<AppState>().client;
     return PosterCard(
+      genres: context.watch<GenreIndex>().movie(item),
+      loadPlot: client == null ? null : () async => (await client.vodInfo(item)).plot,
       title: item.name,
       image: item.cover,
       year: item.year,
@@ -366,6 +380,8 @@ class SeriesPoster extends StatelessWidget {
     final list = context.watch<MyList>();
     final req = seriesRatingRequest(item);
     return PosterCard(
+      genres: context.read<GenreIndex>().series(item),
+      plot: item.plot ?? '',
       title: item.name,
       image: item.cover,
       year: item.year,

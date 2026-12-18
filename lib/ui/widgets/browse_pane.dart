@@ -7,6 +7,7 @@ import '../../state/category_pins.dart';
 import '../../state/content_filter.dart' show CatalogKind;
 import '../../xtream/models.dart';
 import 'focusable.dart';
+import 'poster_preview.dart';
 import 'tv_actions.dart';
 import 'tv_text_field.dart';
 
@@ -21,7 +22,9 @@ class SortOption<T> {
   /// ratings it needs.
   final void Function(List<T> items)? prepare;
 
-  const SortOption(this.label, {this.compare, this.prepare});
+  /// Groups the sorted items under headings (the year…); null: one grid.
+  final String Function(T)? section;
+  const SortOption(this.label, {this.compare, this.prepare, this.section});
 }
 
 /// A local category shown first (e.g. "★ Favoritos"), refreshed when
@@ -54,6 +57,21 @@ const kMinRatings = [0.0, 5.0, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5];
 
 /// Two-pane browser: categories on the left, items of the chosen category on
 /// the right, with a text filter. Shared by live TV, movies and series.
+/// Genres of the items, for the row of genre chips: the chosen one stays
+/// lit and the rest of the posters dim.
+class GenreSupport<T> {
+  /// Null while unknown (being read).
+  final List<String>? Function(T) of;
+
+  /// Starts reading the genres of [items] that are not known yet.
+  final void Function(List<T> items) want;
+
+  /// How many of [items] are still being read.
+  final int Function(List<T> items) pending;
+  final Listenable listenable;
+  const GenreSupport({required this.of, required this.want, required this.pending, required this.listenable});
+}
+
 class BrowsePane<T> extends StatefulWidget {
   final Future<List<Category>> Function() loadCategories;
   final Future<List<T>> Function(String? categoryId) loadItems;
@@ -85,6 +103,9 @@ class BrowsePane<T> extends StatefulWidget {
 
   final RatingFilter<T>? ratingFilter;
 
+  /// Genre chips over the grid (films and series).
+  final GenreSupport<T>? genres;
+
   /// Shown above the items (e.g. the time ruler of the guide).
   final Widget? header;
 
@@ -109,6 +130,7 @@ class BrowsePane<T> extends StatefulWidget {
     this.kind,
     this.onHideCategory,
     this.ratingFilter,
+    this.genres,
     this.header,
     this.initialCategory,
     this.initialItem,
@@ -134,6 +156,10 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
   Future<List<T>>? _items;
   String _filter = '';
   int _sort = 0;
+
+  /// The genre lit (the rest dims); null: all.
+  String? _genre;
+  Object? _genresAskedFor;
   double _minRating = 0;
   List<T>? _preparedFor;
   List<T>? _ratingsAskedFor;
@@ -151,6 +177,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
   /// categories and ↓ from the filter go there. By plain geometry, → from a
   /// category near the top landed on the "Filtrar" box instead.
   final _itemsFocus = FocusNode(debugLabel: 'items', skipTraversal: true, canRequestFocus: false);
+  final _headerFocus = FocusNode(debugLabel: 'header', skipTraversal: true, canRequestFocus: false);
   FocusNode? _lastItem;
 
   void _trackItemFocus() {
@@ -221,6 +248,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     _catsFocus.dispose();
     FocusManager.instance.removeListener(_trackItemFocus);
     _itemsFocus.dispose();
+    _headerFocus.dispose();
     _gridScroll?.dispose();
     super.dispose();
   }
@@ -400,6 +428,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
               child: Column(
                 children: [
                   Focus(
+                    focusNode: _headerFocus,
                     canRequestFocus: false,
                     skipTraversal: true,
                     onKeyEvent: (_, e) => _arrowTo(e, LogicalKeyboardKey.arrowDown),
@@ -489,7 +518,16 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
                           _ratingsAskedFor = snap.data;
                           rf.prefetch(items);
                         }
-                        final listenable = Listenable.merge([?widget.sortListenable, if (filtering) rf.listenable]);
+                        final gs = widget.genres;
+                        if (gs != null && !identical(_genresAskedFor, snap.data)) {
+                          _genresAskedFor = snap.data;
+                          gs.want(items);
+                        }
+                        final listenable = Listenable.merge([
+                          ?widget.sortListenable,
+                          if (filtering) rf.listenable,
+                          ?gs?.listenable,
+                        ]);
                         return ListenableBuilder(
                           listenable: listenable,
                           builder: (context, _) {
@@ -526,10 +564,11 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
                                       ],
                                     ),
                                   ),
+                                if (gs != null) _genreRow(gs, shown),
                                 Expanded(
                                   child: shown.isEmpty
                                       ? Center(child: Text(pending > 0 ? 'Consultando notas…' : 'Nada con esa nota'))
-                                      : Focus(focusNode: _itemsFocus, child: _list(shown)),
+                                      : Focus(focusNode: _itemsFocus, child: _list(shown, sort?.section)),
                                 ),
                               ],
                             );
@@ -567,7 +606,85 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
   bool _started = false;
   ScrollController? _gridScroll;
 
-  Widget _list(List<T> items) {
+  /// "Todos · Drama 120 · Acción 80…": the genres of what is listed, most
+  /// common first. Choosing one dims the posters of the others.
+  Widget _genreRow(GenreSupport<T> gs, List<T> items) {
+    final counts = <String, int>{};
+    for (final it in items) {
+      for (final g in gs.of(it) ?? const <String>[]) {
+        counts[g] = (counts[g] ?? 0) + 1;
+      }
+    }
+    final pending = gs.pending(items);
+    if (counts.isEmpty && pending == 0) return const SizedBox.shrink();
+    final genres = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    if (_genre != null && !genres.contains(_genre)) genres.insert(0, _genre!);
+    final lit = _genre == null ? null : items.where((it) => gs.of(it)?.contains(_genre) ?? false).length;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      // ↑ to the filter and sort row (the horizontal list kept it), ↓ to the posters.
+      onKeyEvent: (_, e) {
+        if (e is! KeyDownEvent) return KeyEventResult.ignored;
+        if (e.logicalKey == LogicalKeyboardKey.arrowDown)
+          return _toItems() ? KeyEventResult.handled : KeyEventResult.ignored;
+        if (e.logicalKey != LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
+        final first = _headerFocus.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull;
+        first?.requestFocus();
+        return first == null ? KeyEventResult.ignored : KeyEventResult.handled;
+      },
+      child: SizedBox(
+        height: 52,
+        child: FocusTraversalGroup(
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(20, 8, 28, 4),
+            children: [
+              _GenreChip(
+                label: 'Todos los géneros',
+                selected: _genre == null,
+                onTap: () => setState(() => _genre = null),
+              ),
+              for (final g in genres)
+                _GenreChip(
+                  label: '$g · ${counts[g] ?? 0}',
+                  selected: g == _genre,
+                  onTap: () => setState(() => _genre = g == _genre ? null : g),
+                ),
+              if (pending > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: 8),
+                      Text('leyendo géneros, faltan $pending', style: const TextStyle(color: Colors.white54)),
+                    ],
+                  ),
+                )
+              else if (lit != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Text('$lit de ${items.length}', style: const TextStyle(color: Colors.white54)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The poster of [item], dimmed when a genre is chosen and it is not of it.
+  Widget _item(BuildContext c, List<T> items, int i) {
+    final w = widget.itemBuilder(c, items[i], items, i);
+    final gs = widget.genres, g = _genre;
+    if (gs == null || g == null) return w;
+    final match = gs.of(items[i])?.contains(g) ?? false;
+    return AnimatedOpacity(opacity: match ? 1 : 0.18, duration: const Duration(milliseconds: 200), child: w);
+  }
+
+  Widget _list(List<T> items, [String Function(T)? section]) {
+    if (widget.grid && section != null) return _groupedGrid(items, section);
     return widget.grid
         ? LayoutBuilder(builder: (context, box) => _grid(items, _gridScroll ??= _startAt(items, box.maxWidth)))
         : ListView.builder(
@@ -591,8 +708,92 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
       mainAxisSpacing: 16,
     ),
     itemCount: items.length,
-    itemBuilder: (c, i) => widget.itemBuilder(c, items[i], items, i),
+    itemBuilder: (c, i) => _item(c, items, i),
   );
+
+  static const _gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: 170,
+    childAspectRatio: 2 / 3.7,
+    crossAxisSpacing: 16,
+    mainAxisSpacing: 16,
+  );
+
+  /// The items (already sorted) under a heading per [section] value: "2026",
+  /// "2025"… with how many there are.
+  Widget _groupedGrid(List<T> items, String Function(T) section) {
+    final groups = <(String, int, int)>[]; // label, start, end
+    for (var i = 0; i < items.length; i++) {
+      final s = section(items[i]);
+      if (groups.isEmpty || groups.last.$1 != s) {
+        groups.add((s, i, i + 1));
+      } else {
+        final g = groups.removeLast();
+        groups.add((g.$1, g.$2, i + 1));
+      }
+    }
+    final theme = Theme.of(context);
+    return CustomScrollView(
+      slivers: [
+        for (final (label, start, end) in groups) ...[
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(_gridPad.left + 4, start == 0 ? 12 : 28, _gridPad.right, 12),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(label, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 10),
+                  Text('${end - start}', style: const TextStyle(color: Colors.white54)),
+                ],
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(_gridPad.left, 0, _gridPad.right, 0),
+            sliver: SliverGrid.builder(
+              gridDelegate: _gridDelegate,
+              itemCount: end - start,
+              itemBuilder: (c, i) => _item(c, items, start + i),
+            ),
+          ),
+        ],
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ],
+    );
+  }
+}
+
+/// A genre in the row over the grid: outlined, filled when chosen.
+class _GenreChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _GenreChip({required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Always the same button (a different one when chosen would drop the focus).
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          backgroundColor: WidgetStatePropertyAll(selected ? scheme.primary : null),
+          foregroundColor: WidgetStatePropertyAll(selected ? scheme.onPrimary : Colors.white),
+          // The remote's white ring when focused, as every other button.
+          side: WidgetStateProperty.resolveWith(
+            (st) => st.contains(WidgetState.focused)
+                ? const BorderSide(color: Colors.white, width: 3)
+                : BorderSide(color: selected ? scheme.primary : scheme.outlineVariant),
+          ),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
 }
 
 class _NoListenable implements Listenable {
@@ -635,6 +836,14 @@ class PosterCard extends StatelessWidget {
   final String? section;
   final bool autofocus;
 
+  /// Genres, shown after the year ("2024 · Drama").
+  final List<String>? genres;
+
+  /// Synopsis for the enlarged card shown after a few seconds on it: given
+  /// ([plot]) or loaded when needed ([loadPlot]). Neither: no enlarged card.
+  final String? plot;
+  final Future<String?> Function()? loadPlot;
+
   const PosterCard({
     super.key,
     required this.title,
@@ -652,13 +861,46 @@ class PosterCard extends StatelessWidget {
     this.onLongPress,
     this.section,
     this.autofocus = false,
+    this.genres,
+    this.plot,
+    this.loadPlot,
   });
 
+  /// The title without the year in brackets, which goes on the line below.
+  String get _shownTitle {
+    final y = year;
+    if (y == null) return title;
+    final t = title.replaceAll(RegExp(r'\s*\(\s*' + y.toString() + r'\s*\)'), '').trim();
+    return t.isEmpty ? title : t;
+  }
+
+  String get _yearLine =>
+      [if (year != null) '$year', if (genres != null && genres!.isNotEmpty) genres!.take(2).join(', ')].join(' · ');
+
   @override
-  Widget build(BuildContext context) => FocusableCard(
+  Widget build(BuildContext context) {
+    if (plot == null && loadPlot == null) return _card(context, null);
+    return DwellPreview(
+      builder: (f) => _card(context, f),
+      preview: (context) => PosterPreviewCard(
+        title: _shownTitle,
+        image: image,
+        subtitle: [if (year != null) '$year', if (genres != null && genres!.isNotEmpty) genres!.join(', ')].join(' · '),
+        rating: imdb != null || panelRating != null ? RatingBadge(imdb: imdb, panel: panelRating, scale: 1.3) : null,
+        plotNow: plot,
+        plot: loadPlot,
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, ValueChanged<bool>? onFocusChange) => FocusableCard(
     autofocus: autofocus,
-    onTap: onTap,
+    onTap: () {
+      DwellPreview.dismiss();
+      onTap();
+    },
     onLongPress: onLongPress,
+    onFocusChange: onFocusChange,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -726,13 +968,15 @@ class PosterCard extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 6, 6, 2),
-          child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
+          child: Text(_shownTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
           child: Text(
-            year?.toString() ?? '',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white70, height: 1.1),
+            _yearLine,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white70, height: 1.1),
           ),
         ),
         if (section != null)

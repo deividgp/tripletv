@@ -17,6 +17,7 @@ import 'state/catalog_index.dart';
 import 'state/category_pins.dart';
 import 'state/channel_numbers.dart';
 import 'state/epg_service.dart';
+import 'state/genre_index.dart';
 import 'state/content_filter.dart';
 import 'state/my_list.dart';
 import 'state/watch_history.dart';
@@ -55,6 +56,7 @@ Future<void> main() async {
   final pins = CategoryPins(prefs);
   final numbers = ChannelNumbers(prefs);
   final epg = EpgService(app);
+  final genres = GenreIndex(app);
   // History and lists are kept per Xtream list.
   app.addListener(() {
     history.setProfile(app.active?.id);
@@ -84,6 +86,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: pins),
         ChangeNotifierProvider.value(value: numbers),
         ChangeNotifierProvider.value(value: epg),
+        ChangeNotifierProvider.value(value: genres),
       ],
       child: const TripleTvApp(),
     ),

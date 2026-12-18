@@ -5,6 +5,7 @@ import '../../addons/ratings_service.dart';
 import '../../state/app_state.dart';
 import '../../state/category_pins.dart';
 import '../../state/content_filter.dart';
+import '../../state/genre_index.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
 import '../widgets/browse_pane.dart';
@@ -15,6 +16,7 @@ import 'content_filter_screen.dart';
 Widget moviesBrowser(BuildContext context, {Key? key, String? initialCategory, int? focusId}) {
   final client = context.read<AppState>().client!;
   final ratings = context.read<RatingsService>();
+  final genres = context.read<GenreIndex>();
   final filter = context.read<ContentFilter>();
   final pins = context.read<CategoryPins>();
   return BrowsePane<VodItem>(
@@ -33,6 +35,12 @@ Widget moviesBrowser(BuildContext context, {Key? key, String? initialCategory, i
       listenable: ratings,
     ),
     nameOf: (v) => v.name,
+    genres: GenreSupport(
+      of: genres.movie,
+      want: genres.want,
+      pending: (items) => genres.pending == 0 ? 0 : genres.pendingOf(items.take(600)),
+      listenable: genres,
+    ),
     sortListenable: ratings,
     sorts: catalogSorts<VodItem>(
       ratings: ratings,
@@ -52,6 +60,7 @@ Widget moviesBrowser(BuildContext context, {Key? key, String? initialCategory, i
 Widget seriesBrowser(BuildContext context, {Key? key, String? initialCategory, int? focusId}) {
   final client = context.read<AppState>().client!;
   final ratings = context.read<RatingsService>();
+  final genres = context.read<GenreIndex>();
   final filter = context.read<ContentFilter>();
   final pins = context.read<CategoryPins>();
   return BrowsePane<SeriesItem>(
@@ -70,6 +79,7 @@ Widget seriesBrowser(BuildContext context, {Key? key, String? initialCategory, i
       listenable: ratings,
     ),
     nameOf: (s) => s.name,
+    genres: GenreSupport(of: genres.series, want: (_) {}, pending: (_) => 0, listenable: genres),
     sortListenable: ratings,
     sorts: catalogSorts<SeriesItem>(
       ratings: ratings,

@@ -219,6 +219,9 @@ class SeriesItem {
   final String? cover;
   final String? categoryId;
   final String? plot;
+
+  /// As the panel writes it ("Drama / Crimen"); see GenreIndex.
+  final String? genre;
   final double? rating;
   final String? tmdbId;
   final DateTime? added;
@@ -230,6 +233,7 @@ class SeriesItem {
     this.cover,
     this.categoryId,
     this.plot,
+    this.genre,
     this.rating,
     this.tmdbId,
     this.added,
@@ -242,6 +246,7 @@ class SeriesItem {
     'cover': cover,
     'category_id': categoryId,
     'plot': plot,
+    'genre': genre,
     'rating': rating,
     'tmdb': tmdbId,
     'last_modified': added == null ? null : added!.millisecondsSinceEpoch ~/ 1000,
@@ -254,6 +259,7 @@ class SeriesItem {
     cover: asStr(j['cover']),
     categoryId: asStr(j['category_id']),
     plot: asStr(j['plot']),
+    genre: asStr(j['genre']),
     rating: asDouble(j['rating']),
     tmdbId: asStr(j['tmdb']) ?? asStr(j['tmdb_id']),
     added: parseTimestamp(j['last_modified']) ?? parseTimestamp(j['added']),

@@ -173,7 +173,8 @@ class _SearchScreenState extends State<SearchScreen> {
   /// The tab's name: the installed stream addon when it is Torrentio.
   static String _sourcesLabel(AddonManager a) {
     final names = a.streamAddons.map((x) => x.name).toList();
-    return names.any((n) => n.toLowerCase().contains('torrentio')) ? 'Torrentio' : 'Fuentes';
+    // Without any stream addon the tab is still "Torrentio": it says how to add it.
+    return names.isEmpty || names.any((n) => n.toLowerCase().contains('torrentio')) ? 'Torrentio' : 'Fuentes';
   }
 
   /// Opened with a query: the first result takes the focus.
@@ -183,7 +184,10 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final addons = context.watch<AddonManager>();
-    final withSources = addons.hasStreamAddons;
+    // Always there while Stremio is on (Ajustes → Addons): without Torrentio
+    // installed it explains how to add it (on a new device it was missing).
+    final withSources = addons.stremioEnabled;
+    final noAddon = !addons.hasStreamAddons;
     if (!withSources && _scope == SearchScope.sources) _scope = SearchScope.all;
     final sourcesLabel = _sourcesLabel(addons);
     final empty = _live.isEmpty && _movies.isEmpty && _series.isEmpty && _metas.isEmpty;
@@ -242,7 +246,12 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: Text(
                       _query.text.trim().length < 2
                           ? (_scope == SearchScope.sources
-                                ? 'Escribe el título de una película o serie para buscar sus fuentes en $sourcesLabel'
+                                ? (noAddon
+                                      ? 'Para ver fuentes de películas y series que no están en tu lista, instala Torrentio:\n'
+                                            'configúralo en torrentio.strem.fun con tu cuenta de Real-Debrid y pega la URL de '
+                                            'su manifest.json en Ajustes → Addons → Instalar desde URL.\n\n'
+                                            'Mientras, aquí puedes buscar títulos y ver si están en tu lista.'
+                                      : 'Escribe el título de una película o serie para buscar sus fuentes en $sourcesLabel')
                                 : 'Escribe al menos 2 letras')
                           : (_loading ? '' : 'Sin resultados'),
                       textAlign: TextAlign.center,
