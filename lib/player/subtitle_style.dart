@@ -178,7 +178,14 @@ const kSubtitleShadows = {'none': 'Sin sombra', 'soft': 'Suave', 'strong': 'Marc
 
 const kSubtitleBackgrounds = {'none': 'Sin fondo', 'line': 'Una franja por línea', 'block': 'Un recuadro para todo'};
 
-final kSubtitleOpacities = <double, String>{0.25: '25 %', 0.45: '45 %', 0.6: '60 %', 0.75: '75 %', 0.9: '90 %', 1.0: 'Opaco'};
+final kSubtitleOpacities = <double, String>{
+  0.25: '25 %',
+  0.45: '45 %',
+  0.6: '60 %',
+  0.75: '75 %',
+  0.9: '90 %',
+  1.0: 'Opaco',
+};
 
 /// Space under the subtitles as a share of the screen height.
 const kSubtitlePositions = {
@@ -279,7 +286,20 @@ class SubtitleOverlay extends StatelessWidget {
 
   /// Extra bottom space while the player's controls are shown.
   final double lift;
-  const SubtitleOverlay({super.key, required this.player, required this.style, this.lift = 0});
+
+  /// Space kept free on the right (a side panel over the picture).
+  final double rightInset;
+
+  /// Shown when no subtitle line is on screen (while adjusting the look).
+  final String? sample;
+  const SubtitleOverlay({
+    super.key,
+    required this.player,
+    required this.style,
+    this.lift = 0,
+    this.rightInset = 0,
+    this.sample,
+  });
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
@@ -288,7 +308,8 @@ class SubtitleOverlay extends StatelessWidget {
         stream: player.stream.subtitle,
         initialData: player.state.subtitle,
         builder: (context, snap) {
-          final text = (snap.data ?? const []).where((l) => l.trim().isNotEmpty).join('\n').trim();
+          var text = (snap.data ?? const []).where((l) => l.trim().isNotEmpty).join('\n').trim();
+          if (text.isEmpty) text = sample ?? '';
           if (text.isEmpty) return const SizedBox.shrink();
           final h = c.maxHeight;
           return Align(
@@ -296,7 +317,12 @@ class SubtitleOverlay extends StatelessWidget {
             child: AnimatedPadding(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
-              padding: EdgeInsets.fromLTRB(c.maxWidth * 0.06, 0, c.maxWidth * 0.06, style.bottom(h) + lift),
+              padding: EdgeInsets.fromLTRB(
+                c.maxWidth * 0.06,
+                0,
+                c.maxWidth * 0.06 + rightInset,
+                style.bottom(h) + lift,
+              ),
               child: SubtitleText(text, style: style, height: h),
             ),
           );

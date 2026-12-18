@@ -164,6 +164,9 @@ class CycleTile<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final bool autofocus;
 
+  /// Room for the value between the arrows.
+  final double valueWidth;
+
   const CycleTile({
     super.key,
     required this.icon,
@@ -176,6 +179,7 @@ class CycleTile<T> extends StatelessWidget {
     this.swatch,
     this.labelStyle,
     this.autofocus = false,
+    this.valueWidth = 190,
   });
 
   void _step(int d) {
@@ -214,7 +218,7 @@ class CycleTile<T> extends StatelessWidget {
           children: [
             Icon(Icons.chevron_left, color: i > 0 ? Colors.white70 : Colors.white24),
             SizedBox(
-              width: 190,
+              width: valueWidth,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

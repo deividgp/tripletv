@@ -26,6 +26,7 @@ import '../ui/widgets/tv_text_field.dart';
 import '../stremio/sources_dialog.dart';
 import '../stremio/stremio.dart';
 import 'android_video_surface.dart';
+import '../xtream/xtream_client.dart';
 import 'play_item.dart';
 import 'subtitle_style.dart';
 import '../ui/screens/subtitle_style_screen.dart';
@@ -43,7 +44,7 @@ double? snapFrameRate(double fps) {
   return best;
 }
 
-enum _Panel { none, audio, subtitles, search, info }
+enum _Panel { none, audio, subtitles, search, info, subStyle }
 
 class PlayerScreen extends StatefulWidget {
   final List<PlayItem> playlist;
@@ -245,6 +246,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (_item.isLive && _retryLive(e)) return;
         if (!_item.isLive && _tryVpn()) return;
         setState(() => _error = e);
+        _explainError();
       }),
       _player.stream.completed.listen((c) {
         if (!c) return;
@@ -541,6 +543,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// False when it does not apply.
   /// mpv errors quote the stream URL, which carries the username and password
   /// (/live/user/pass/123.ts): they are shown on screen, so those go.
+  /// mpv only says "Failed to open": ask the stream itself why. The usual
+  /// cause is the account's connection limit (a series on another device).
+  Future<void> _explainError() async {
+    final app = context.read<AppState>();
+    final client = app.client;
+    final gen = _gen;
+    // Only the list's own streams (not another source's links).
+    if (client == null || !client.profile.bases.any(_item.url.startsWith) && !_item.url.startsWith(client.base)) return;
+    final status = await client.streamStatus(_rebased(_item.url));
+    if (!mounted || gen != _gen || _error == null || !XtreamClient.isConnectionLimit(status)) return;
+    final max = int.tryParse('${app.userInfo?['max_connections'] ?? ''}');
+    setState(
+      () => _error =
+          'Tu cuenta ya está en uso en otro aparato'
+          '${max == null ? '' : ' (permite $max ${max == 1 ? 'reproducción' : 'reproducciones'} a la vez)'}. '
+          'Cierra la reproducción allí y pulsa Reintentar.',
+    );
+  }
+
   String _withoutCredentials(String text) {
     final p = context.read<AppState>().client?.profile;
     var t = text;
@@ -594,6 +615,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         // The list answers: the problem is this stream.
         if (_item.isLive && _retryLive('el canal no responde')) return;
         setState(() => _error ??= 'La lista responde, pero este contenido no se puede abrir ahora');
+        _explainError();
         return;
       }
       if (found) {
@@ -915,6 +937,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (hz != null && hz > 0 && mounted) setState(() => _displayHz = hz);
     } catch (e) {
       debugPrint('[display] $e');
+    }
+  }
+
+  /// Turned on: the screen follows this video now. Off: back to its own rate.
+  Future<void> _setMatchFrameRate(bool on) async {
+    final app = context.read<AppState>();
+    app.updateSettings(app.settings.copyWith(matchFrameRate: on));
+    if (on) {
+      _fpsGen = -1;
+      await _matchFrameRate();
+    } else if (_displayHz != null) {
+      try {
+        await _display.invokeMethod('matchFrameRate', 0);
+      } catch (_) {}
+      if (mounted) setState(() => _displayHz = null);
     }
   }
 
@@ -1273,10 +1310,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       // Drawn below by SubtitleOverlay, the same on every platform.
                       subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false),
                     ),
-                  Selector<AppState, SubtitleStyle>(
+                  // Not a Selector: it would keep the built overlay and miss the
+                  // panel opening (inset and sample line).
+                  SubtitleOverlay(
                     key: const ValueKey('subtitles'),
-                    selector: (_, a) => a.settings.subtitleStyle,
-                    builder: (_, style, _) => SubtitleOverlay(player: _player, style: style, lift: _subLift),
+                    player: _player,
+                    style: context.select<AppState, SubtitleStyle>((a) => a.settings.subtitleStyle),
+                    lift: _subLift,
+                    // Adjusting the look: the subtitles move beside the panel, and a
+                    // sample line stands in when none is on screen.
+                    rightInset: _panel == _Panel.subStyle ? 460 : 0,
+                    sample: _panel == _Panel.subStyle
+                        ? '—Así se verán los subtítulos.\n—Cambia cada opción con ← y →.'
+                        : null,
                   ),
                   if (_cover) const ColoredBox(key: ValueKey('cover'), color: Colors.black),
                   // Keys keep every layer matched to its element when the ones before it come and go (the
@@ -1798,8 +1844,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ListTile(
               leading: const Icon(Icons.format_size),
               title: const Text('Aspecto…'),
-              subtitle: const Text('Tamaño, color, fondo y posición'),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubtitleStyleScreen())),
+              subtitle: const Text('Tipografía, tamaño, color, borde, fondo y posición'),
+              onTap: () => _openPanel(_Panel.subStyle),
             ),
             ListTile(
               leading: const Icon(Icons.timer_outlined),
@@ -1884,14 +1930,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
             if (mounted) _closePanel();
           },
         );
+      case _Panel.subStyle:
+        title = 'Aspecto de los subtítulos';
+        // Its own Builder: changing an option rebuilds the panel, not the player.
+        body = Builder(builder: (context) => ListView(children: subtitleStyleRows(context, inPlayer: true)));
       case _Panel.info:
         title = 'Información técnica';
-        body = _VideoInfo(
+        final info = _VideoInfo(
           player: _player,
           displayHz: _displayHz,
           display: _display,
           matchEnabled: _settings.matchFrameRate,
         );
+        body = !Platform.isAndroid
+            ? info
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // The same setting as in Ajustes, tried out on the video playing.
+                  SwitchListTile(
+                    autofocus: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    secondary: const Icon(Icons.slow_motion_video),
+                    title: const Text('Ajustar la frecuencia de la pantalla al vídeo'),
+                    subtitle: const Text('23,976 / 25 / 50 Hz según el vídeo; la imagen puede ir a negro un segundo'),
+                    value: _settings.matchFrameRate,
+                    onChanged: _setMatchFrameRate,
+                  ),
+                  const Divider(),
+                  Expanded(child: info),
+                ],
+              );
       case _Panel.none:
         return const SizedBox.shrink();
     }
@@ -2441,7 +2510,7 @@ class _VideoInfoState extends State<_VideoInfo> {
         hint =
             'La pantalla (${_screenHz!.toStringAsFixed(2)} Hz) no es múltiplo de los ${fps.toStringAsFixed(2)} fps '
             'del vídeo: el movimiento irá a saltitos. '
-            '${widget.matchEnabled ? 'La tele no ofrece un modo que encaje.' : 'Activa "Ajustar la frecuencia de la pantalla" en Ajustes.'}';
+            '${widget.matchEnabled ? 'La tele no ofrece un modo que encaje.' : 'Activa "Ajustar la frecuencia de la pantalla" aquí arriba.'}';
       }
     }
     return ListView(

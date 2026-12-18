@@ -342,13 +342,13 @@ class XtreamClient {
     }
     try {
       return _decode(await _fetchOnce(params));
-    } on XtreamException catch (e) {
+    } on XtreamException {
       final failedAt = _guideSearchFailed;
       if (profile.bases.length < 2 || (failedAt != null && DateTime.now().difference(failedAt).inMinutes < 10)) {
         rethrow;
       }
       final other = await (_guideSearch ??= _findGuideBase(params).whenComplete(() => _guideSearch = null));
-      if (other == null) throw e;
+      if (other == null) rethrow;
       return _decode(await _fetchOnce(params, base: other));
     }
   }
@@ -401,6 +401,25 @@ class XtreamClient {
   }
 
   String get _auth => '${Uri.encodeComponent(profile.username)}/${Uri.encodeComponent(profile.password)}';
+
+  /// HTTP status of a stream of this list, asking for its first byte only
+  /// (null if it does not answer). Says why mpv could not open it.
+  Future<int?> streamStatus(String url) async {
+    try {
+      final req = http.Request('GET', Uri.parse(url))
+        ..headers.addAll({'User-Agent': userAgent, 'Range': 'bytes=0-0'})
+        ..followRedirects = true;
+      final res = await _http.send(req).timeout(const Duration(seconds: 8));
+      res.stream.listen((_) {}).cancel();
+      return res.statusCode;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Statuses panels give when the account's simultaneous connections are in
+  /// use (another device watching).
+  static bool isConnectionLimit(int? status) => const {429, 456, 458, 460}.contains(status);
 
   String liveUrl(LiveChannel c, {String format = 'ts'}) => '$_base/live/$_auth/${c.id}.$format';
 
