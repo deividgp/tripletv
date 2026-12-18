@@ -3,13 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../addons/addon_manager.dart';
 import '../../state/app_state.dart';
+import '../../state/content_filter.dart';
+import '../../stremio/catalogs.dart';
+import '../../stremio/meta_screen.dart';
+import '../../stremio/stremio.dart';
 import '../../state/catalog_index.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
+import '../widgets/browse_pane.dart' show PosterCard;
 import '../widgets/tv_text_field.dart';
 
-enum SearchScope { all, live, movies, series }
+/// [sources]: titles from Cinemeta (Stremio's catalogue) for the stream
+/// addons (Torrentio…), outside the IPTV list. Only with one installed.
+enum SearchScope { all, live, movies, series, sources }
 
 /// Search over the whole list or one catalogue.
 /// The search, opened with [query] already typed (from a detail screen).
@@ -43,6 +51,7 @@ class _SearchScreenState extends State<SearchScreen> {
   List<LiveChannel> _live = [];
   List<VodItem> _movies = [];
   List<SeriesItem> _series = [];
+  List<MetaPreview> _metas = [];
 
   /// Category id → name per catalogue, to say where each result comes from.
   Map<String, String> _liveCats = const {}, _movieCats = const {}, _seriesCats = const {};
@@ -71,7 +80,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _schedule() {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 200), _run);
+    // The sources search goes to the internet: wait for a pause in the typing.
+    _debounce = Timer(Duration(milliseconds: _scope == SearchScope.sources ? 600 : 200), _run);
   }
 
   @override
@@ -93,9 +103,11 @@ class _SearchScreenState extends State<SearchScreen> {
         _live = [];
         _movies = [];
         _series = [];
+        _metas = [];
       });
       return;
     }
+    if (_scope == SearchScope.sources) return _runSources(q);
     final index = context.read<CatalogIndex>();
     setState(() {
       _loading = true;
@@ -115,6 +127,7 @@ class _SearchScreenState extends State<SearchScreen> {
         _live = live;
         _movies = movies;
         _series = series;
+        _metas = [];
         _loading = false;
       });
     } catch (e) {
@@ -127,13 +140,55 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  Future<void> _runSources(String q) async {
+    final addons = context.read<AddonManager>();
+    final filter = context.read<ContentFilter>();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final found = await addons.searchCinemeta(q);
+      if (!mounted || _query.text.trim() != q || _scope != SearchScope.sources) return;
+      setState(() {
+        // Without a poster Cinemeta's hits are stubs with no page ("Tulsa King 4.7 2026").
+        _metas = found
+            .where((m) => m.poster != null && !(filter.config.applyToItems && filter.hidesName(m.name)))
+            .toList();
+        _live = [];
+        _movies = [];
+        _series = [];
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'No se pudo buscar en el catálogo de Stremio (Cinemeta)';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  /// The tab's name: the installed stream addon when it is Torrentio.
+  static String _sourcesLabel(AddonManager a) {
+    final names = a.streamAddons.map((x) => x.name).toList();
+    return names.any((n) => n.toLowerCase().contains('torrentio')) ? 'Torrentio' : 'Fuentes';
+  }
+
   /// Opened with a query: the first result takes the focus.
   bool get _focusFirst => widget.initialQuery != null && _query.text.trim() == widget.initialQuery;
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final empty = _live.isEmpty && _movies.isEmpty && _series.isEmpty;
+    final addons = context.watch<AddonManager>();
+    final withSources = addons.hasStreamAddons;
+    if (!withSources && _scope == SearchScope.sources) _scope = SearchScope.all;
+    final sourcesLabel = _sourcesLabel(addons);
+    final empty = _live.isEmpty && _movies.isEmpty && _series.isEmpty && _metas.isEmpty;
+    final metaMovies = _metas.where((m) => m.type == 'movie').toList();
+    final metaSeries = _metas.where((m) => m.type != 'movie').toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 24, 32, 16),
       child: Column(
@@ -157,11 +212,18 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               const SizedBox(width: 16),
               SegmentedButton<SearchScope>(
-                segments: const [
-                  ButtonSegment(value: SearchScope.all, label: Text('Todo')),
-                  ButtonSegment(value: SearchScope.live, label: Text('Directo')),
-                  ButtonSegment(value: SearchScope.movies, label: Text('Películas')),
-                  ButtonSegment(value: SearchScope.series, label: Text('Series')),
+                segments: [
+                  const ButtonSegment(value: SearchScope.all, label: Text('Todo')),
+                  const ButtonSegment(value: SearchScope.live, label: Text('Directo')),
+                  const ButtonSegment(value: SearchScope.movies, label: Text('Películas')),
+                  const ButtonSegment(value: SearchScope.series, label: Text('Series')),
+                  if (withSources)
+                    ButtonSegment(
+                      value: SearchScope.sources,
+                      icon: const Icon(Icons.travel_explore, size: 18),
+                      label: Text(sourcesLabel),
+                      tooltip: 'Películas y series fuera de tu lista, con las fuentes de $sourcesLabel',
+                    ),
                 ],
                 selected: {_scope},
                 onSelectionChanged: (s) {
@@ -178,11 +240,29 @@ class _SearchScreenState extends State<SearchScreen> {
             child: empty
                 ? Center(
                     child: Text(
-                      _query.text.trim().length < 2 ? 'Escribe al menos 2 letras' : (_loading ? '' : 'Sin resultados'),
+                      _query.text.trim().length < 2
+                          ? (_scope == SearchScope.sources
+                                ? 'Escribe el título de una película o serie para buscar sus fuentes en $sourcesLabel'
+                                : 'Escribe al menos 2 letras')
+                          : (_loading ? '' : 'Sin resultados'),
+                      textAlign: TextAlign.center,
                     ),
                   )
                 : ListView(
                     children: [
+                      if (metaMovies.isNotEmpty) ...[
+                        _header('Películas · $sourcesLabel', metaMovies.length),
+                        _posterWrap([
+                          for (final (i, m) in metaMovies.indexed) _metaCard(m, autofocus: i == 0 && _focusFirst),
+                        ]),
+                      ],
+                      if (metaSeries.isNotEmpty) ...[
+                        _header('Series · $sourcesLabel', metaSeries.length),
+                        _posterWrap([
+                          for (final (i, m) in metaSeries.indexed)
+                            _metaCard(m, autofocus: i == 0 && metaMovies.isEmpty && _focusFirst),
+                        ]),
+                      ],
                       // Films and series are one row each: first, so a long channel
                       // list does not push them out of sight.
                       if (_movies.isNotEmpty) ...[
@@ -222,6 +302,17 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     );
   }
+
+  /// A Cinemeta title: its page offers the IPTV list's copy when there is
+  /// one, otherwise the stream addons' sources.
+  Widget _metaCard(MetaPreview m, {bool autofocus = false}) => PosterCard(
+    autofocus: autofocus,
+    title: m.name,
+    image: m.poster,
+    year: m.year,
+    imdb: m.imdbRating,
+    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MetaScreen(preview: m))),
+  );
 
   Widget _header(String title, int n) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),

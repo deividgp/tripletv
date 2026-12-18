@@ -113,41 +113,62 @@ extension StremioCatalogs on AddonManager {
     return [for (final m in asList(body['metas'])) ?MetaPreview.fromJson(asMap(m), c.type)];
   }
 
-  /// Full details from the first addon with `meta` for this type and id.
+  /// Full details from the first addon with `meta` for this type and id;
+  /// for IMDb ids, Cinemeta's public endpoint when no addon has them (the
+  /// search finds titles there with only Torrentio installed).
   Future<MetaDetail?> meta(String type, String id) async {
-    for (final a in addons.where(isActive).whereType<StremioAddon>()) {
-      final r = resourceOf(a.manifest, 'meta');
-      if (r == null || !r.accepts(type, id)) continue;
+    final urls = [
+      for (final a in addons.where(isActive).whereType<StremioAddon>())
+        if (resourceOf(a.manifest, 'meta')?.accepts(type, id) ?? false)
+          '${a.baseUrl}/meta/$type/${Uri.encodeComponent(id)}.json',
+      if (id.startsWith('tt')) '$cinemetaBase/meta/$type/${Uri.encodeComponent(id)}.json',
+    ];
+    for (final url in urls.toSet()) {
       try {
-        final m = asMap(
-          (await getStremioJson(http, '${a.baseUrl}/meta/$type/${Uri.encodeComponent(id)}.json', userAgent))['meta'],
-        );
-        final p = MetaPreview.fromJson(m, type);
-        if (p == null) continue;
-        final videos = <MetaVideo>[
-          for (final v in asList(m['videos']).map(asMap))
-            if (asStr(v['id']) != null)
-              MetaVideo(
-                asStr(v['id'])!,
-                asInt(v['season']) ?? 1,
-                asInt(v['episode']) ?? asInt(v['number']) ?? 1,
-                asStr(v['name']) ?? asStr(v['title']) ?? '',
-                thumbnail: asStr(v['thumbnail']),
-                overview: asStr(v['overview']) ?? asStr(v['description']),
-                released: DateTime.tryParse(asStr(v['released']) ?? ''),
-              ),
-        ]..sort((a, b) => a.season != b.season ? a.season.compareTo(b.season) : a.episode.compareTo(b.episode));
-        return MetaDetail(
-          p,
-          description: asStr(m['description']),
-          background: asStr(m['background']),
-          runtime: asStr(m['runtime']),
-          genres: _strings(m['genres'] ?? m['genre']),
-          cast: _strings(m['cast']),
-          videos: videos,
-        );
+        final d = _metaDetail(asMap((await getStremioJson(http, url, userAgent))['meta']), type);
+        if (d != null) return d;
       } catch (_) {}
     }
     return null;
   }
+
+  /// Films and series whose title matches [query], from Cinemeta's search
+  /// (IMDb ids, what the stream addons need). Films first.
+  Future<List<MetaPreview>> searchCinemeta(String query) async {
+    final q = Uri.encodeComponent(query.trim());
+    Future<List<MetaPreview>> one(String type) async {
+      final body = await getStremioJson(http, '$cinemetaBase/catalog/$type/top/search=$q.json', userAgent);
+      return [for (final m in asList(body['metas'])) ?MetaPreview.fromJson(asMap(m), type)];
+    }
+
+    final (movies, series) = await (one('movie'), one('series')).wait;
+    return [...movies, ...series];
+  }
+}
+
+MetaDetail? _metaDetail(Map<String, dynamic> m, String type) {
+  final p = MetaPreview.fromJson(m, type);
+  if (p == null) return null;
+  final videos = <MetaVideo>[
+    for (final v in asList(m['videos']).map(asMap))
+      if (asStr(v['id']) != null)
+        MetaVideo(
+          asStr(v['id'])!,
+          asInt(v['season']) ?? 1,
+          asInt(v['episode']) ?? asInt(v['number']) ?? 1,
+          asStr(v['name']) ?? asStr(v['title']) ?? '',
+          thumbnail: asStr(v['thumbnail']),
+          overview: asStr(v['overview']) ?? asStr(v['description']),
+          released: DateTime.tryParse(asStr(v['released']) ?? ''),
+        ),
+  ]..sort((a, b) => a.season != b.season ? a.season.compareTo(b.season) : a.episode.compareTo(b.episode));
+  return MetaDetail(
+    p,
+    description: asStr(m['description']),
+    background: asStr(m['background']),
+    runtime: asStr(m['runtime']),
+    genres: _strings(m['genres'] ?? m['genre']),
+    cast: _strings(m['cast']),
+    videos: videos,
+  );
 }
