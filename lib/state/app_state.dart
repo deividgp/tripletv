@@ -17,6 +17,8 @@ const kAppName = 'TripleTV';
 const kAppVersion = '1.0.9';
 
 class AppSettings {
+  final String uiLanguage;
+
   /// Preferred audio languages, in order (ISO 639-1).
   final List<String> audioLangs;
 
@@ -54,6 +56,7 @@ class AppSettings {
   final int screenMargin;
 
   const AppSettings({
+    this.uiLanguage = 'es',
     this.audioLangs = const ['es'],
     this.subtitleLangs = const ['es'],
     this.liveFormat = 'ts',
@@ -68,6 +71,7 @@ class AppSettings {
   });
 
   AppSettings copyWith({
+    String? uiLanguage,
     List<String>? audioLangs,
     List<String>? subtitleLangs,
     String? liveFormat,
@@ -80,6 +84,7 @@ class AppSettings {
     SubtitleStyle? subtitleStyle,
     int? screenMargin,
   }) => AppSettings(
+    uiLanguage: uiLanguage ?? this.uiLanguage,
     audioLangs: audioLangs ?? this.audioLangs,
     subtitleLangs: subtitleLangs ?? this.subtitleLangs,
     liveFormat: liveFormat ?? this.liveFormat,
@@ -94,6 +99,7 @@ class AppSettings {
   );
 
   Map<String, dynamic> toJson() => {
+    'uiLanguage': uiLanguage,
     'audioLangs': audioLangs,
     'subtitleLangs': subtitleLangs,
     'liveFormat': liveFormat,
@@ -111,6 +117,7 @@ class AppSettings {
     const d = AppSettings();
     List<String>? l(dynamic v) => v is List ? v.map((e) => e.toString()).toList() : null;
     return AppSettings(
+      uiLanguage: j['uiLanguage'] == 'en' ? 'en' : d.uiLanguage,
       audioLangs: l(j['audioLangs']) ?? d.audioLangs,
       subtitleLangs: l(j['subtitleLangs']) ?? d.subtitleLangs,
       liveFormat: j['liveFormat'] as String? ?? d.liveFormat,

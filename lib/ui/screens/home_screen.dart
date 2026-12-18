@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/localizations.dart';
+
 import '../../addons/addon_manager.dart';
 import '../../core/tv_home.dart';
 import '../../stremio/explore_screen.dart';
@@ -33,20 +35,20 @@ enum HomeTab { feed, search, live, guide, movies, series, explore, myList, histo
 /// The side menu, top to bottom: search first (as on Google TV), then what is
 /// used every day; configuration (addons included) lives in Ajustes.
 const _destinations = [
-  (HomeTab.search, Icons.search, 'Buscar'),
-  (HomeTab.feed, Icons.home_rounded, 'Inicio'),
-  (HomeTab.live, Icons.live_tv, 'Directo'),
-  (HomeTab.guide, Icons.view_timeline_outlined, 'Guía'),
-  (HomeTab.movies, Icons.movie, 'Películas'),
-  (HomeTab.series, Icons.video_library, 'Series'),
-  (HomeTab.explore, Icons.explore_outlined, 'Explorar'),
-  (HomeTab.myList, Icons.bookmarks, 'Mi lista'),
-  (HomeTab.history, Icons.history, 'Historial'),
-  (HomeTab.settings, Icons.settings, 'Ajustes'),
+  (HomeTab.search, Icons.search),
+  (HomeTab.feed, Icons.home_rounded),
+  (HomeTab.live, Icons.live_tv),
+  (HomeTab.guide, Icons.view_timeline_outlined),
+  (HomeTab.movies, Icons.movie),
+  (HomeTab.series, Icons.video_library),
+  (HomeTab.explore, Icons.explore_outlined),
+  (HomeTab.myList, Icons.bookmarks),
+  (HomeTab.history, Icons.history),
+  (HomeTab.settings, Icons.settings),
 ];
 
 /// The menu as shown: Explorar only with Stremio catalogs (lib/stremio).
-List<(HomeTab, IconData, String)> _visibleDestinations(bool explore) =>
+List<(HomeTab, IconData)> _visibleDestinations(bool explore) =>
     _destinations.where((d) => d.$1 != HomeTab.explore || explore).toList();
 
 class HomeScreen extends StatefulWidget {
@@ -58,7 +60,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   HomeTab _tab = HomeTab.feed;
-  List<(HomeTab, IconData, String)> _dests = _visibleDestinations(false);
+  List<(HomeTab, IconData)> _dests = _visibleDestinations(false);
   int _railIndex(HomeTab t) => _dests.indexWhere((d) => d.$1 == t);
   DateTime? _lastBack;
   int _voiceRequest = 0;
@@ -104,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     _lastBack = now;
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Pulsa Atrás otra vez para salir'), duration: Duration(seconds: 2)));
+        .showSnackBar(SnackBar(content: Text(context.l10n.backToExit), duration: const Duration(seconds: 2)));
   }
 
   // --- channel numbers typed anywhere -----------------------------------------
@@ -177,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final found = await channelForNumber(context, n);
     if (!mounted) return;
     if (found == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No hay ningún canal con el número $n')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.channelNumberMissing(n))));
       return;
     }
     final (list, i) = found;
@@ -186,6 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     _dests = _visibleDestinations(context.watch<AddonManager>().stremioCatalogs.isNotEmpty);
     if (_railIndex(_tab) < 0) _tab = HomeTab.feed; // Explorar switched off while open
 
@@ -199,8 +202,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final epg = context.read<EpgService>();
 
     final livePinned = [
-      PinnedCategory<LiveChannel>('★ Favoritos', () => myList.favoriteChannels, myList),
-      PinnedCategory<LiveChannel>('# Mis números', () => numbers.channels, numbers),
+      PinnedCategory<LiveChannel>(l10n.favoriteChannels, () => myList.favoriteChannels, myList),
+      PinnedCategory<LiveChannel>(l10n.myNumbers, () => numbers.channels, numbers),
     ];
 
     Widget livePane({required bool guide}) {
@@ -304,7 +307,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                         // Tighter rows: 10 entries fit a 720 p TV screen.
                                         NavigationRailDestination(
                                           icon: Icon(d.$2),
-                                          label: Text(d.$3),
+                                          label: Text(switch (d.$1) {
+                                            HomeTab.search => l10n.search,
+                                            HomeTab.feed => l10n.home,
+                                            HomeTab.live => l10n.live,
+                                            HomeTab.guide => l10n.guide,
+                                            HomeTab.movies => l10n.movies,
+                                            HomeTab.series => l10n.series,
+                                            HomeTab.explore => l10n.explore,
+                                            HomeTab.myList => l10n.myList,
+                                            HomeTab.history => l10n.history,
+                                            HomeTab.settings => l10n.settings,
+                                          }),
                                           padding: const EdgeInsets.symmetric(vertical: 0),
                                         ),
                                     ],

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/localizations.dart';
+
 import '../../addons/addon_manager.dart';
 import '../../core/voice.dart';
 import '../../state/app_state.dart';
@@ -26,7 +28,7 @@ Future<void> searchEverywhere(BuildContext context, String query) => Navigator.p
   context,
   MaterialPageRoute(
     builder: (_) => Scaffold(
-      appBar: AppBar(title: Text('Buscar «$query»')),
+      appBar: AppBar(title: Text(context.l10n.searchQuery(query))),
       body: SearchScreen(initialQuery: query),
     ),
   ),
@@ -202,6 +204,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final app = context.watch<AppState>();
     final addons = context.watch<AddonManager>();
     // Always there while Stremio is on (Ajustes → Addons): without Torrentio
@@ -225,10 +228,10 @@ class _SearchScreenState extends State<SearchScreen> {
                   controller: _query,
                   // From a detail screen the results take the focus (no keyboard).
                   autofocus: widget.initialQuery == null,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Busca un canal, una película o una serie',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: l10n.searchHint,
+                    border: const OutlineInputBorder(),
                   ),
                   onChanged: (_) => _schedule(),
                   onSubmitted: (_) => _run(),
@@ -236,21 +239,21 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               if (_voice) ...[
                 const SizedBox(width: 10),
-                IconButton.outlined(tooltip: 'Buscar con la voz', icon: const Icon(Icons.mic), onPressed: _listen),
+                IconButton.outlined(tooltip: l10n.voiceSearch, icon: const Icon(Icons.mic), onPressed: _listen),
               ],
               const SizedBox(width: 16),
               SegmentedButton<SearchScope>(
                 segments: [
-                  const ButtonSegment(value: SearchScope.all, label: Text('Todo')),
-                  const ButtonSegment(value: SearchScope.live, label: Text('Directo')),
-                  const ButtonSegment(value: SearchScope.movies, label: Text('Películas')),
-                  const ButtonSegment(value: SearchScope.series, label: Text('Series')),
+                  ButtonSegment(value: SearchScope.all, label: Text(l10n.all)),
+                  ButtonSegment(value: SearchScope.live, label: Text(l10n.live)),
+                  ButtonSegment(value: SearchScope.movies, label: Text(l10n.movies)),
+                  ButtonSegment(value: SearchScope.series, label: Text(l10n.series)),
                   if (withSources)
                     ButtonSegment(
                       value: SearchScope.sources,
                       icon: const Icon(Icons.travel_explore, size: 18),
                       label: Text(sourcesLabel),
-                      tooltip: 'Películas y series fuera de tu lista, con las fuentes de $sourcesLabel',
+                      tooltip: l10n.sourcesTooltip(sourcesLabel),
                     ),
                 ],
                 selected: {_scope},
@@ -275,22 +278,22 @@ class _SearchScreenState extends State<SearchScreen> {
                                             'configúralo en torrentio.strem.fun con tu cuenta de Real-Debrid y pega la URL de '
                                             'su manifest.json en Ajustes → Addons → Instalar desde URL.\n\n'
                                             'Mientras, aquí puedes buscar títulos y ver si están en tu lista.'
-                                      : 'Escribe el título de una película o serie para buscar sus fuentes en $sourcesLabel')
-                                : 'Escribe al menos 2 letras')
-                          : (_loading ? '' : 'Sin resultados'),
+                                      : l10n.searchSourcesHint(sourcesLabel))
+                                : l10n.typeTwoLetters)
+                          : (_loading ? '' : l10n.noResults),
                       textAlign: TextAlign.center,
                     ),
                   )
                 : ListView(
                     children: [
                       if (metaMovies.isNotEmpty) ...[
-                        _header('Películas · $sourcesLabel', metaMovies.length),
+                        _header('${l10n.movies} · $sourcesLabel', metaMovies.length),
                         _posterWrap([
                           for (final (i, m) in metaMovies.indexed) _metaCard(m, autofocus: i == 0 && _focusFirst),
                         ]),
                       ],
                       if (metaSeries.isNotEmpty) ...[
-                        _header('Series · $sourcesLabel', metaSeries.length),
+                        _header('${l10n.series} · $sourcesLabel', metaSeries.length),
                         _posterWrap([
                           for (final (i, m) in metaSeries.indexed)
                             _metaCard(m, autofocus: i == 0 && metaMovies.isEmpty && _focusFirst),
@@ -299,14 +302,14 @@ class _SearchScreenState extends State<SearchScreen> {
                       // Films and series are one row each: first, so a long channel
                       // list does not push them out of sight.
                       if (_movies.isNotEmpty) ...[
-                        _header('Películas', _movies.length),
+                        _header(l10n.movies, _movies.length),
                         _posterWrap([
                           for (final (i, m) in _movies.indexed)
                             MoviePoster(m, section: _movieCats[m.categoryId], autofocus: i == 0 && _focusFirst),
                         ]),
                       ],
                       if (_series.isNotEmpty) ...[
-                        _header('Series', _series.length),
+                        _header(l10n.series, _series.length),
                         _posterWrap([
                           for (final (i, s) in _series.indexed)
                             SeriesPoster(
@@ -317,7 +320,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         ]),
                       ],
                       if (_live.isNotEmpty) ...[
-                        _header('Directo', _live.length),
+                        _header(l10n.live, _live.length),
                         for (final (i, c) in _live.indexed)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),

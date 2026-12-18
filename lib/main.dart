@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,7 @@ import 'core/desktop_window.dart';
 import 'core/perf_log.dart';
 import 'core/tv_home.dart';
 import 'core/vpn.dart';
+import 'l10n/localizations.dart';
 import 'state/app_state.dart';
 import 'state/catalog_index.dart';
 import 'state/category_pins.dart';
@@ -111,6 +113,12 @@ class TripleTvApp extends StatelessWidget {
     final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF00B4D8), brightness: Brightness.dark);
     return MaterialApp(
       navigatorKey: TvHome.navigatorKey,
+      locale: Locale(context.select((AppState app) => app.settings.uiLanguage)),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       title: kAppName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(scheme),

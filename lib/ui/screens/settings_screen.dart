@@ -3,12 +3,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/localizations.dart';
+
 import '../../core/lang.dart';
 import '../../core/vpn.dart';
 import '../../player/subtitle_style.dart';
 import '../../state/app_state.dart';
 import '../../state/catalog_index.dart';
 import '../../core/updater.dart' show kRepoUrl;
+import '../widgets/app_language.dart';
 import '../widgets/brand.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_kit.dart';
@@ -51,6 +54,7 @@ class SettingsScreen extends StatelessWidget {
     final app = context.watch<AppState>();
     final vpn = context.watch<Vpn>();
     final s = app.settings;
+    final l10n = context.l10n;
     final info = app.userInfo;
     final expDate = int.tryParse('${info?['exp_date']}');
     final account = [
@@ -63,12 +67,18 @@ class SettingsScreen extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text('Ajustes', style: Theme.of(context).textTheme.headlineSmall),
+          child: Text(l10n.settings, style: Theme.of(context).textTheme.headlineSmall),
         ),
-        const SettingsSection('Audio y subtítulos'),
+        ListTile(
+          leading: const Icon(Icons.language),
+          title: Text(l10n.appLanguage),
+          subtitle: Text(appLanguageName(s.uiLanguage)),
+          onTap: () => pickAppLanguage(context),
+        ),
+        SettingsSection(l10n.audioAndSubtitles),
         ListTile(
           leading: const Icon(Icons.record_voice_over),
-          title: const Text('Idiomas de audio preferidos'),
+          title: Text(l10n.preferredAudio),
           subtitle: Text(s.audioLangs.map(langName).join(', ')),
           onTap: () async {
             final r = await pickLanguages(context, 'Audio', s.audioLangs);
@@ -77,41 +87,41 @@ class SettingsScreen extends StatelessWidget {
         ),
         ListTile(
           leading: const Icon(Icons.subtitles),
-          title: const Text('Idiomas de subtítulos preferidos'),
+          title: Text(l10n.preferredSubtitles),
           subtitle: Text(s.subtitleLangs.map(langName).join(', ')),
           onTap: () async {
-            final r = await pickLanguages(context, 'Subtítulos', s.subtitleLangs);
+            final r = await pickLanguages(context, l10n.subtitles, s.subtitleLangs);
             if (r != null) app.updateSettings(s.copyWith(subtitleLangs: r));
           },
         ),
         ListTile(
           leading: const Icon(Icons.closed_caption_outlined),
-          title: const Text('Aspecto de los subtítulos'),
+          title: Text(l10n.subtitleAppearance),
           subtitle: Text(_subtitleSummary(s.subtitleStyle)),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubtitleStyleScreen())),
         ),
         ListTile(
           leading: const Icon(Icons.speaker),
-          title: const Text('Salida de audio'),
+          title: Text(l10n.audioOutput),
           subtitle: Text(_label(_audioChoices, s.audioOutput)),
           onTap: () async {
-            final r = await showChoiceDialog(context, 'Salida de audio', _audioChoices, s.audioOutput);
+            final r = await showChoiceDialog(context, l10n.audioOutput, _audioChoices, s.audioOutput);
             if (r != null) app.updateSettings(s.copyWith(audioOutput: r));
           },
         ),
         SwitchListTile(
           secondary: const Icon(Icons.nightlight_round),
-          title: const Text('Modo noche'),
-          subtitle: const Text('Comprime el volumen en pistas Dolby (AC3/E-AC3): menos explosiones, voz más clara'),
+          title: Text(l10n.nightMode),
+          subtitle: Text(l10n.nightModeDescription),
           value: s.nightMode,
           onChanged: (v) => app.updateSettings(s.copyWith(nightMode: v)),
         ),
-        const SettingsSection('Reproducción'),
+        SettingsSection(l10n.playback),
         if (Platform.isAndroid)
           SwitchListTile(
             secondary: const Icon(Icons.slow_motion_video),
-            title: const Text('Ajustar la frecuencia de la pantalla al vídeo'),
+            title: Text(l10n.matchFrameRate),
             subtitle: const Text(
               'Cambia la tele a 23,976 / 25 / 50 Hz según el vídeo para que se vea fluido '
               '(la pantalla puede quedarse en negro un segundo al empezar)',
@@ -121,25 +131,25 @@ class SettingsScreen extends StatelessWidget {
           ),
         ListTile(
           leading: const Icon(Icons.stream),
-          title: const Text('Formato de los canales en directo'),
+          title: Text(l10n.liveFormat),
           subtitle: Text(_label(_liveChoices, s.liveFormat)),
           onTap: () async {
-            final r = await showChoiceDialog(context, 'Formato de los canales en directo', _liveChoices, s.liveFormat);
+            final r = await showChoiceDialog(context, l10n.liveFormat, _liveChoices, s.liveFormat);
             if (r != null) app.updateSettings(s.copyWith(liveFormat: r));
           },
         ),
-        const SettingsSection('Contenido y aspecto'),
+        SettingsSection(l10n.contentAndAppearance),
         ListTile(
           leading: const Icon(Icons.filter_alt),
-          title: const Text('Filtros de contenido'),
-          subtitle: const Text('Ocultar países, alfabetos, categorías o lo que coincida con un patrón'),
+          title: Text(l10n.contentFilters),
+          subtitle: Text(l10n.contentFiltersDescription),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ContentFilterScreen())),
         ),
         ListTile(
           leading: const Icon(Icons.wallpaper),
-          title: const Text('Fondo'),
-          subtitle: Text(s.background == 'none' ? 'Liso' : spaceStyle(s.background).name),
+          title: Text(l10n.background),
+          subtitle: Text(s.background == 'none' ? l10n.plainBackground : spaceStyle(s.background).name),
           onTap: () async {
             final r = await _pickBackground(context, s.background);
             if (r != null) app.updateSettings(s.copyWith(background: r));
@@ -147,27 +157,27 @@ class SettingsScreen extends StatelessWidget {
         ),
         CycleTile<int>(
           icon: Icons.fit_screen_outlined,
-          title: 'Margen de pantalla',
-          subtitle: 'Si la tele corta los bordes, súbelo con → hasta ver la interfaz entera',
+          title: l10n.screenMargin,
+          subtitle: l10n.screenMarginDescription,
           values: const [0, 1, 2, 3, 4, 5],
           value: s.screenMargin,
-          label: (v) => v == 0 ? 'Sin margen' : '$v %',
+          label: (v) => v == 0 ? l10n.noMargin : '$v %',
           onChanged: (v) => app.updateSettings(s.copyWith(screenMargin: v)),
         ),
         ListTile(
           leading: const Icon(Icons.extension),
-          title: const Text('Addons'),
-          subtitle: const Text('Subtítulos (OpenSubtitles, SubDL…), notas de IMDb y fichas de TMDB'),
+          title: Text(l10n.addons),
+          subtitle: Text(l10n.addonsDescription),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddonsScreen())),
         ),
-        const SettingsSection('Conexión y datos'),
+        SettingsSection(l10n.connectionAndData),
         ListTile(
           leading: Icon(vpn.active ? Icons.vpn_lock : Icons.vpn_key_outlined),
           title: const Text('VPN (WireGuard)'),
           subtitle: Text(
             !vpn.configured
-                ? 'Para cuando el operador bloquea la lista: Cloudflare WARP, Proton VPN…'
+                ? l10n.vpnDescription
                 : vpn.active
                 ? 'Conectada por ${vpn.configName}'
                 : '${kVpnModes[s.vpnMode]} · ${vpn.configName ?? ''}',
@@ -177,28 +187,28 @@ class SettingsScreen extends StatelessWidget {
         ),
         ListTile(
           leading: const Icon(Icons.sync),
-          title: const Text('Copia y sincronización'),
-          subtitle: const Text('Pasa listas, ajustes, historial y favoritos a otro aparato con un código'),
+          title: Text(l10n.backupAndSync),
+          subtitle: Text(l10n.backupAndSyncDescription),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncScreen())),
         ),
         ListTile(
           leading: const Icon(Icons.refresh),
-          title: const Text('Recargar listas'),
-          subtitle: const Text('Se guardan 12 h en el aparato; esto las vuelve a descargar ya'),
+          title: Text(l10n.reloadPlaylists),
+          subtitle: Text(l10n.reloadDescription),
           onTap: () async {
             final index = context.read<CatalogIndex>();
             final messenger = ScaffoldMessenger.of(context);
             await app.client?.clearCache();
             index.invalidate();
-            messenger.showSnackBar(const SnackBar(content: Text('Listas borradas: se descargarán de nuevo')));
+            messenger.showSnackBar(SnackBar(content: Text(l10n.playlistsCleared)));
           },
         ),
         SettingsSection('Lista: ${app.active?.name ?? '-'}'),
         if (account.isNotEmpty)
-          ListTile(leading: const Icon(Icons.account_circle), title: const Text('Tu cuenta'), subtitle: Text(account)),
-        ListTile(leading: const Icon(Icons.logout), title: const Text('Cambiar de lista'), onTap: app.disconnect),
-        const SettingsSection('Acerca de'),
+          ListTile(leading: const Icon(Icons.account_circle), title: Text(l10n.yourAccount), subtitle: Text(account)),
+        ListTile(leading: const Icon(Icons.logout), title: Text(l10n.switchPlaylist), onTap: app.disconnect),
+        SettingsSection(l10n.about),
         ListTile(
           leading: const Icon(Icons.system_update),
           title: const Text('$kAppName $kAppVersion'),
@@ -213,9 +223,10 @@ class SettingsScreen extends StatelessWidget {
     context: context,
     builder: (context) {
       final scheme = Theme.of(context).colorScheme;
-      final options = [...kSpaceStyles.map((e) => (e.id, e.name)), ('none', 'Liso')];
+      final l10n = context.l10n;
+      final options = [...kSpaceStyles.map((e) => (e.id, e.name)), ('none', l10n.plainBackground)];
       return AlertDialog(
-        title: const Text('Fondo'),
+        title: Text(l10n.background),
         contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
         content: SizedBox(
           width: 4 * 196 + 3 * 16,

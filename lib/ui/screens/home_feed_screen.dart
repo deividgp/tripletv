@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/localizations.dart';
+
 import '../../addons/ratings_service.dart';
 import '../../state/app_state.dart';
 import '../../state/catalog_index.dart';
@@ -181,7 +183,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         if (resume.isNotEmpty) {
           rows.add(
             _Row(
-              title: 'Seguir viendo',
+              title: context.l10n.continueWatching,
               icon: Icons.play_circle_outline,
               height: 230,
               children: [
@@ -272,7 +274,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         if (later.isNotEmpty) {
           rows.add(
             _Row(
-              title: 'Ver luego',
+              title: context.l10n.watchLater,
               icon: Icons.bookmark,
               children: [
                 for (final s in later)
@@ -304,7 +306,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           if (best.isNotEmpty) {
             rows.add(
               _Row(
-                title: 'Mejor valoradas (IMDb ≥ 7) entre las novedades',
+                title: context.l10n.topRatedRecent,
                 icon: Icons.star,
                 children: [for (final m in best.take(30)) _moviePoster(m)],
               ),
@@ -316,12 +318,12 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           rows.add(
             week.length >= 8
                 ? _Row(
-                    title: 'Esta semana en tu lista · ${week.length >= 300 ? '300+' : week.length}',
+                    title: context.l10n.thisWeek(week.length >= 300 ? '300+' : '${week.length}'),
                     icon: Icons.new_releases_outlined,
                     children: [for (final m in week.take(40)) _moviePoster(m)],
                   )
                 : _Row(
-                    title: 'Películas recién añadidas',
+                    title: context.l10n.recentMovies,
                     icon: Icons.new_releases_outlined,
                     children: [for (final m in recentMovies.take(30)) _moviePoster(m)],
                   ),
@@ -336,7 +338,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           if (recentSeries.isNotEmpty) {
             rows.add(
               _Row(
-                title: 'Series recién actualizadas',
+                title: context.l10n.recentShows,
                 icon: Icons.video_library_outlined,
                 children: [
                   for (final s in recentSeries)
@@ -349,13 +351,13 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           rows.add(Padding(padding: const EdgeInsets.all(28), child: Text('${snap.error}')));
         } else {
           rows.add(
-            const Padding(
-              padding: EdgeInsets.all(28),
+            Padding(
+              padding: const EdgeInsets.all(28),
               child: Row(
                 children: [
-                  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                  SizedBox(width: 12),
-                  Text('Cargando el catálogo…'),
+                  const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: 12),
+                  Text(context.l10n.loadingCatalog),
                 ],
               ),
             ),
@@ -390,7 +392,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     }
 
     return _Row(
-      title: 'Recordatorios',
+      title: context.l10n.reminders,
       icon: Icons.notifications_active_outlined,
       height: 130,
       children: [
@@ -426,12 +428,12 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                           context.read<Reminders>().remove(r);
                           Navigator.pop(dialog);
                         },
-                        child: const Text('Quitar el aviso'),
+                        child: Text(context.l10n.removeReminder),
                       ),
                       FilledButton(
                         autofocus: true,
                         onPressed: () => Navigator.pop(dialog),
-                        child: const Text('Cerrar'),
+                        child: Text(context.l10n.close),
                       ),
                     ],
                   ),
@@ -506,7 +508,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         used.addAll(gs);
         out.add(
           _Row(
-            title: 'Para esta noche: terror y suspense',
+            title: context.l10n.tonightHorror,
             icon: Icons.nightlight_round,
             children: [for (final m in l.take(30)) _moviePoster(m)],
           ),
@@ -519,7 +521,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         used.addAll(gs);
         out.add(
           _Row(
-            title: 'En familia',
+            title: context.l10n.family,
             icon: Icons.family_restroom,
             children: [for (final m in l.take(30)) _moviePoster(m)],
           ),
@@ -552,7 +554,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     if (short.length >= 6) {
       out.add(
         _Row(
-          title: 'De una sentada: menos de 90 minutos',
+          title: context.l10n.under90Minutes,
           icon: Icons.timer_outlined,
           children: [for (final m in short.take(30)) _moviePoster(m)],
         ),

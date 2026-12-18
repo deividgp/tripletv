@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/localizations.dart';
+
 import '../../core/vpn.dart';
 import '../../state/app_state.dart';
 import '../../xtream/models.dart';
+import '../widgets/app_language.dart';
 import '../widgets/brand.dart';
 import 'sync_screen.dart';
 import 'vpn_screen.dart';
@@ -43,7 +46,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     setState(() => _vpnStarting = false);
     if (!ok) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('La VPN no conecta: ${Vpn.instance.lastError}')));
+          .showSnackBar(SnackBar(content: Text(context.l10n.vpnConnectionError('${Vpn.instance.lastError}'))));
       return;
     }
     if (p != null) _connect(p);
@@ -53,11 +56,11 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('¿Borrar la lista ${p.name}?'),
-        content: const Text('Se olvidan su servidor y sus datos de acceso en este aparato.'),
+        title: Text(context.l10n.deletePlaylistQuestion(p.name)),
+        content: Text(context.l10n.deletePlaylistDescription),
         actions: [
-          TextButton(autofocus: true, onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Borrar')),
+          TextButton(autofocus: true, onPressed: () => Navigator.pop(context, false), child: Text(context.l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.delete)),
         ],
       ),
     );
@@ -86,6 +89,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final app = context.watch<AppState>();
     final vpn = context.watch<Vpn>();
     final connecting = app.status == ConnectionStatus.connecting || _vpnStarting;
@@ -98,31 +102,40 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             children: [
               const Wordmark(height: 64),
               const SizedBox(height: 8),
-              Row(
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Elige una lista Xtream'),
+                      Text(l10n.choosePlaylist),
                       if (app.profiles.isNotEmpty)
-                        const Text(
-                          'Mantén OK sobre una para editarla o borrarla',
-                          style: TextStyle(color: Colors.white54, fontSize: 14),
+                        Text(
+                          l10n.holdToEditPlaylist,
+                          style: const TextStyle(color: Colors.white54, fontSize: 14),
                         ),
                     ],
                   ),
-                  const SizedBox(width: 24),
                   OutlinedButton.icon(
                     autofocus: app.profiles.isEmpty,
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncScreen())),
                     icon: const Icon(Icons.sync),
-                    label: const Text('Recibir de otro aparato'),
+                    label: Text(l10n.receiveFromDevice),
                   ),
-                  const SizedBox(width: 12),
                   OutlinedButton.icon(
                     onPressed: _openVpn,
                     icon: Icon(vpn.active ? Icons.vpn_lock : Icons.vpn_key_outlined),
-                    label: Text(vpn.active ? 'VPN activa' : 'VPN'),
+                    label: Text(vpn.active ? l10n.vpnActive : 'VPN'),
+                  ),
+                  Tooltip(
+                    message: l10n.appLanguage,
+                    child: OutlinedButton.icon(
+                      onPressed: () => pickAppLanguage(context),
+                      icon: const Icon(Icons.language),
+                      label: Text(appLanguageName(app.settings.uiLanguage)),
+                    ),
                   ),
                 ],
               ),
@@ -136,7 +149,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(app.error ?? 'Error', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                      Text(app.error ?? l10n.error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                       // A list blocked where you are may still work through the VPN.
                       // With the VPN allowed (auto/always) every saved VPN was
                       // already tried: then the useful step is adding another.
@@ -145,20 +158,20 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                           autofocus: true,
                           onPressed: _connectViaVpn,
                           icon: const Icon(Icons.vpn_lock),
-                          label: const Text('Conectar por VPN'),
+                          label: Text(l10n.connectViaVpn),
                         )
                       else if (vpn.configured)
                         OutlinedButton.icon(
                           autofocus: true,
                           onPressed: _openVpn,
                           icon: const Icon(Icons.vpn_lock),
-                          label: const Text('Añadir o elegir otra VPN'),
+                          label: Text(l10n.chooseVpn),
                         )
                       else if (!vpn.configured)
                         OutlinedButton.icon(
                           onPressed: _openVpn,
                           icon: const Icon(Icons.vpn_key_outlined),
-                          label: const Text('Configurar VPN'),
+                          label: Text(l10n.configureVpn),
                         ),
                     ],
                   ),
@@ -179,9 +192,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                           // below are for the mouse; as remote stops, ← from
                           // "Añadir lista" landed on Borrar).
                           onLongPress: () => showActionsMenu(context, p.name, [
-                            MenuAction(Icons.play_arrow, 'Conectar', () => _connect(p)),
-                            MenuAction(Icons.edit, 'Editar', () => _edit(p)),
-                            MenuAction(Icons.delete_outline, 'Borrar', () => _delete(p)),
+                            MenuAction(Icons.play_arrow, l10n.connect, () => _connect(p)),
+                            MenuAction(Icons.edit, l10n.edit, () => _edit(p)),
+                            MenuAction(Icons.delete_outline, context.l10n.delete, () => _delete(p)),
                           ]),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -205,7 +218,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                                 Text(
                                   p.altServers.isEmpty
                                       ? p.base
-                                      : '${p.base} · +${p.bases.length - 1} alternativa${p.bases.length > 2 ? 's' : ''}',
+                                      : l10n.playlistAlternatives(p.base, p.bases.length - 1),
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(color: Colors.white60),
                                 ),
@@ -215,12 +228,12 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       IconButton(
-                                        tooltip: 'Editar',
+                                        tooltip: l10n.edit,
                                         icon: const Icon(Icons.edit),
                                         onPressed: () => _edit(p),
                                       ),
                                       IconButton(
-                                        tooltip: 'Borrar',
+                                        tooltip: context.l10n.delete,
                                         icon: const Icon(Icons.delete_outline),
                                         onPressed: () => _delete(p),
                                       ),
@@ -237,10 +250,10 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       height: 140,
                       child: FocusableCard(
                         onTap: () => _edit(),
-                        child: const Center(
+                        child: Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
-                            children: [Icon(Icons.add, size: 40), Text('Añadir lista')],
+                            children: [const Icon(Icons.add, size: 40), Text(l10n.addPlaylist)],
                           ),
                         ),
                       ),
@@ -274,14 +287,14 @@ class _ProfileDialogState extends State<_ProfileDialog> {
 
   void _save() {
     if (_server.text.trim().isEmpty || _user.text.trim().isEmpty) {
-      setState(() => _error = 'Servidor y usuario son obligatorios');
+      setState(() => _error = context.l10n.serverAndUsernameRequired);
       return;
     }
     Navigator.pop(
       context,
       XtreamProfile(
         id: widget.profile?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
-        name: _name.text.trim().isEmpty ? Uri.tryParse(_server.text)?.host ?? 'Lista' : _name.text.trim(),
+        name: _name.text.trim().isEmpty ? Uri.tryParse(_server.text)?.host ?? context.l10n.playlist : _name.text.trim(),
         server: _server.text.trim(),
         username: _user.text.trim(),
         password: _pass.text,
@@ -314,13 +327,13 @@ class _ProfileDialogState extends State<_ProfileDialog> {
     final discard = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('¿Descartar los cambios?'),
+        title: Text(context.l10n.discardChanges),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Descartar')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.discard)),
           FilledButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Seguir editando'),
+            child: Text(context.l10n.keepEditing),
           ),
         ],
       ),
@@ -338,7 +351,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   );
 
   Widget _dialog(BuildContext context) => AlertDialog(
-    title: Text(widget.profile == null ? 'Nueva lista Xtream' : 'Editar lista'),
+    title: Text(widget.profile == null ? context.l10n.newPlaylist : context.l10n.editPlaylist),
     content: SizedBox(
       width: 420,
       child: Column(
@@ -347,29 +360,29 @@ class _ProfileDialogState extends State<_ProfileDialog> {
           TvTextField(
             controller: _name,
             autofocus: true,
-            decoration: const InputDecoration(labelText: 'Nombre'),
+            decoration: InputDecoration(labelText: context.l10n.playlistName),
           ),
           TvTextField(
             controller: _server,
-            decoration: const InputDecoration(labelText: 'Servidor', hintText: 'http://servidor.com:8080'),
+            decoration: InputDecoration(labelText: context.l10n.server, hintText: 'http://servidor.com:8080'),
             keyboardType: TextInputType.url,
           ),
           TvTextField(
             controller: _user,
-            decoration: const InputDecoration(labelText: 'Usuario'),
+            decoration: InputDecoration(labelText: context.l10n.username),
           ),
           TvTextField(
             controller: _pass,
-            decoration: const InputDecoration(labelText: 'Contraseña'),
+            decoration: InputDecoration(labelText: context.l10n.password),
             obscureText: true,
           ),
           TvTextField(
             controller: _alt,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'Direcciones alternativas (opcional)',
+            decoration: InputDecoration(
+              labelText: context.l10n.alternativeAddresses,
               hintText: 'http://alt1.com http://vpn.alt2.com',
-              helperText: 'Separadas por espacios. Si la principal falla, se prueban estas, con y sin VPN',
+              helperText: context.l10n.alternativeAddressesHelp,
               helperMaxLines: 2,
             ),
             onSubmitted: (_) => _save(),
@@ -383,8 +396,8 @@ class _ProfileDialogState extends State<_ProfileDialog> {
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-      FilledButton(onPressed: _save, child: const Text('Guardar')),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(context.l10n.cancel)),
+      FilledButton(onPressed: _save, child: Text(context.l10n.save)),
     ],
   );
 }

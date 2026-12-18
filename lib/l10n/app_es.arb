@@ -1,0 +1,248 @@
+{
+  "@@locale": "es",
+  "search": "Buscar",
+  "home": "Inicio",
+  "live": "Directo",
+  "guide": "Guía",
+  "movies": "Películas",
+  "series": "Series",
+  "explore": "Explorar",
+  "myList": "Mi lista",
+  "history": "Historial",
+  "settings": "Ajustes",
+  "appLanguage": "Idioma de la aplicación",
+  "backToExit": "Pulsa Atrás otra vez para salir",
+  "favoriteChannels": "★ Favoritos",
+  "myNumbers": "# Mis números",
+  "cancel": "Cancelar",
+  "close": "Cerrar",
+  "delete": "Borrar",
+  "save": "Guardar",
+  "all": "Todo",
+  "noResults": "Sin resultados",
+  "channelNumberMissing": "No hay ningún canal con el número {number}",
+  "@channelNumberMissing": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "searchQuery": "Buscar «{query}»",
+  "@searchQuery": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "audioAndSubtitles": "Audio y subtítulos",
+  "preferredAudio": "Idiomas de audio preferidos",
+  "preferredSubtitles": "Idiomas de subtítulos preferidos",
+  "subtitles": "Subtítulos",
+  "subtitleAppearance": "Aspecto de los subtítulos",
+  "audioOutput": "Salida de audio",
+  "nightMode": "Modo noche",
+  "nightModeDescription": "Comprime el volumen en pistas Dolby (AC3/E-AC3): menos explosiones, voz más clara",
+  "playback": "Reproducción",
+  "matchFrameRate": "Ajustar la frecuencia de la pantalla al vídeo",
+  "liveFormat": "Formato de los canales en directo",
+  "contentAndAppearance": "Contenido y aspecto",
+  "contentFilters": "Filtros de contenido",
+  "contentFiltersDescription": "Ocultar países, alfabetos, categorías o lo que coincida con un patrón",
+  "background": "Fondo",
+  "plainBackground": "Liso",
+  "screenMargin": "Margen de pantalla",
+  "screenMarginDescription": "Si la tele corta los bordes, súbelo con → hasta ver la interfaz entera",
+  "noMargin": "Sin margen",
+  "addons": "Addons",
+  "addonsDescription": "Subtítulos (OpenSubtitles, SubDL…), notas de IMDb y fichas de TMDB",
+  "connectionAndData": "Conexión y datos",
+  "vpnDescription": "Para cuando el operador bloquea la lista: Cloudflare WARP, Proton VPN…",
+  "backupAndSync": "Copia y sincronización",
+  "backupAndSyncDescription": "Pasa listas, ajustes, historial y favoritos a otro aparato con un código",
+  "reloadPlaylists": "Recargar listas",
+  "reloadDescription": "Se guardan 12 h en el aparato; esto las vuelve a descargar ya",
+  "playlistsCleared": "Listas borradas: se descargarán de nuevo",
+  "yourAccount": "Tu cuenta",
+  "switchPlaylist": "Cambiar de lista",
+  "about": "Acerca de",
+  "choosePlaylist": "Elige una lista Xtream",
+  "holdToEditPlaylist": "Mantén OK sobre una para editarla o borrarla",
+  "receiveFromDevice": "Recibir de otro aparato",
+  "vpnActive": "VPN activa",
+  "error": "Error",
+  "connectViaVpn": "Conectar por VPN",
+  "chooseVpn": "Añadir o elegir otra VPN",
+  "configureVpn": "Configurar VPN",
+  "connect": "Conectar",
+  "edit": "Editar",
+  "addPlaylist": "Añadir lista",
+  "deletePlaylistDescription": "Se olvidan su servidor y sus datos de acceso en este aparato.",
+  "discardChanges": "¿Descartar los cambios?",
+  "discard": "Descartar",
+  "keepEditing": "Seguir editando",
+  "newPlaylist": "Nueva lista Xtream",
+  "editPlaylist": "Editar lista",
+  "playlistName": "Nombre",
+  "server": "Servidor",
+  "username": "Usuario",
+  "password": "Contraseña",
+  "alternativeAddresses": "Direcciones alternativas (opcional)",
+  "alternativeAddressesHelp": "Separadas por espacios. Si la principal falla, se prueban estas, con y sin VPN",
+  "serverAndUsernameRequired": "Servidor y usuario son obligatorios",
+  "playlist": "Lista",
+  "deletePlaylistQuestion": "¿Borrar la lista {name}?",
+  "@deletePlaylistQuestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vpnConnectionError": "La VPN no conecta: {error}",
+  "@vpnConnectionError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistAlternatives": "{server} · +{count} {count, plural, one{alternativa} other{alternativas}}",
+  "@playlistAlternatives": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchHint": "Busca un canal, una película o una serie",
+  "voiceSearch": "Buscar con la voz",
+  "typeTwoLetters": "Escribe al menos 2 letras",
+  "sourcesTooltip": "Películas y series fuera de tu lista, con las fuentes de {source}",
+  "@sourcesTooltip": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "searchSourcesHint": "Escribe el título de una película o serie para buscar sus fuentes en {source}",
+  "@searchSourcesHint": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "continueWatching": "Seguir viendo",
+  "watchLater": "Ver luego",
+  "topRatedRecent": "Mejor valoradas (IMDb ≥ 7) entre las novedades",
+  "recentMovies": "Películas recién añadidas",
+  "recentShows": "Series recién actualizadas",
+  "loadingCatalog": "Cargando el catálogo…",
+  "reminders": "Recordatorios",
+  "removeReminder": "Quitar el aviso",
+  "tonightHorror": "Para esta noche: terror y suspense",
+  "family": "En familia",
+  "under90Minutes": "De una sentada: menos de 90 minutos",
+  "thisWeek": "Esta semana en tu lista · {count}",
+  "@thisWeek": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "backupSave": "Guardar copia",
+  "backupSaved": "Copia guardada",
+  "backupPick": "Elige una copia de TripleTV",
+  "backupRestoreQuestion": "¿Cargar esta copia?",
+  "backupRestore": "Cargar",
+  "backupSharedProgress": "Progreso compartido",
+  "backupResume": "Seguir en un aparato lo que dejaste a medias en otro",
+  "backupWithCode": "Con código",
+  "backupWithFile": "Con archivo",
+  "backupThisDevice": "1. En este aparato",
+  "backupOtherDevice": "2. En el otro aparato",
+  "backupSend": "Enviar a otro aparato",
+  "backupCopy": "Copiar",
+  "backupCode": "Código",
+  "backupReceive": "Recibir",
+  "backupExport": "Exportar a archivo",
+  "backupImport": "Importar archivo",
+  "backupIntro": "Pasa tus listas Xtream, ajustes, VPN, historial, \"Mi lista\", filtros y claves de addons a otro aparato. Sin cuentas: con un código de un solo uso o con un archivo.",
+  "backupProgressNote": "Cada avance viaja cifrado (AES-256) con una clave que solo tienen tus aparatos, por el mismo servidor público (ntfy.sh), que guarda los mensajes 12 horas. Los canales en directo no se comparten.",
+  "backupCodeNote": "Va cifrado (AES-256) con una clave que sale del propio código: el servidor intermedio (ntfy.sh, público y gratuito) no puede leerlo. El código caduca a las 3 horas.",
+  "backupFileNote": "El archivo NO va cifrado (lleva tus contraseñas): guárdalo en un sitio tuyo. Si lo dejas en una carpeta de OneDrive o Google Drive, te sirve también de copia de seguridad.",
+  "backupSendFailed": "No se pudo enviar la copia.",
+  "backupReceiveFailed": "No se pudo recibir la copia. Comprueba el código y vuelve a intentarlo.",
+  "backupCodeLength": "El código tiene 10 caracteres",
+  "backupExportFailed": "No se pudo exportar la copia.",
+  "backupImportFailed": "No se pudo importar la copia.",
+  "backupRestoreCanceled": "Carga cancelada: no se ha cambiado nada.",
+  "backupSyncDisabled": "Al activarlo, pasa tus datos al otro aparato con el código de abajo: así quedan vinculados.",
+  "backupSyncEnabled": "Activado. Pasa tus datos con el código a los otros aparatos para vincularlos.",
+  "backupSyncError": "No se pudo sincronizar el progreso.",
+  "backupRestoreDescription": "Copia de {device}, del {date} a las {time}, con {profiles, plural, one{1 lista Xtream} other{{profiles} listas Xtream}}.\n\nSustituye los ajustes, listas, historial, favoritos, filtros y claves de addons de este aparato.",
+  "@backupRestoreDescription": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      },
+      "profiles": {
+        "type": "int"
+      }
+    }
+  },
+  "backupRestoreSummary": "Copia cargada: {profiles} lista(s), {settings} ajustes, {files} archivos.",
+  "@backupRestoreSummary": {
+    "placeholders": {
+      "profiles": {
+        "type": "int"
+      },
+      "settings": {
+        "type": "int"
+      },
+      "files": {
+        "type": "int"
+      }
+    }
+  },
+  "backupConnecting": "Conectando a \"{name}\"…",
+  "@backupConnecting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "backupSyncStatus": "Activado · comprobado a las {time}{count, plural, =0{} other{ · {count} recibidos}}",
+  "@backupSyncStatus": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupValidUntil": "Válido hasta las {time}",
+  "@backupValidUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
+}
