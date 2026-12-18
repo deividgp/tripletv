@@ -222,6 +222,9 @@ class SeriesItem {
 
   /// As the panel writes it ("Drama / Crimen"); see GenreIndex.
   final String? genre;
+
+  /// A wide image for backgrounds (the panel's first backdrop).
+  final String? backdrop;
   final double? rating;
   final String? tmdbId;
   final DateTime? added;
@@ -234,6 +237,7 @@ class SeriesItem {
     this.categoryId,
     this.plot,
     this.genre,
+    this.backdrop,
     this.rating,
     this.tmdbId,
     this.added,
@@ -247,6 +251,7 @@ class SeriesItem {
     'category_id': categoryId,
     'plot': plot,
     'genre': genre,
+    'backdrop_path': backdrop == null ? null : [backdrop],
     'rating': rating,
     'tmdb': tmdbId,
     'last_modified': added == null ? null : added!.millisecondsSinceEpoch ~/ 1000,
@@ -260,6 +265,7 @@ class SeriesItem {
     categoryId: asStr(j['category_id']),
     plot: asStr(j['plot']),
     genre: asStr(j['genre']),
+    backdrop: _firstImage(j['backdrop_path']),
     rating: asDouble(j['rating']),
     tmdbId: asStr(j['tmdb']) ?? asStr(j['tmdb_id']),
     added: parseTimestamp(j['last_modified']) ?? parseTimestamp(j['added']),
@@ -377,4 +383,14 @@ int? parseYear(dynamic v) {
 int? yearInName(String? name) {
   final m = RegExp(r'[\(\[]\s*(19\d{2}|20\d{2})\s*[\)\]]').firstMatch(name ?? '');
   return m == null ? null : int.parse(m.group(1)!);
+}
+
+/// The first URL of a `backdrop_path` (a list, or one string).
+String? _firstImage(dynamic v) {
+  final l = v is List ? v : [v];
+  for (final e in l) {
+    final u = asStr(e);
+    if (u != null && u.startsWith('http')) return u;
+  }
+  return null;
 }

@@ -27,6 +27,9 @@ class GenreIndex extends ChangeNotifier {
   String? _profile;
   Object? _client;
   final Map<int, List<String>> _movies = {};
+
+  /// Films' running time in minutes (from the same details).
+  final Map<int, int> _minutes = {};
   final Queue<VodItem> _queue = Queue();
   final Set<int> _queued = {};
   int _running = 0;
@@ -42,6 +45,7 @@ class GenreIndex extends ChangeNotifier {
     if (id != _profile) {
       _profile = id;
       _movies.clear();
+      _minutes.clear();
       _loaded = false;
       _load();
     }
@@ -59,12 +63,20 @@ class GenreIndex extends ChangeNotifier {
     try {
       final f = await _file();
       if (f != null && await f.exists()) {
-        final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+        final raw = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
         if (profile != _profile) return;
-        m.forEach((k, v) {
-          final id = int.tryParse(k);
+        // {"g": {id: [genres]}, "d": {id: minutes}}; the first files had only the genres.
+        final g = raw['g'] is Map ? raw['g'] as Map : raw;
+        g.forEach((k, v) {
+          final id = int.tryParse('$k');
           if (id != null && v is List) _movies[id] = v.map((e) => '$e').toList();
         });
+        if (raw['d'] is Map) {
+          (raw['d'] as Map).forEach((k, v) {
+            final id = int.tryParse('$k');
+            if (id != null && v is num) _minutes[id] = v.toInt();
+          });
+        }
       }
     } catch (_) {}
     _loaded = true;
@@ -79,7 +91,12 @@ class GenreIndex extends ChangeNotifier {
         final f = await _file();
         if (f == null) return;
         await f.parent.create(recursive: true);
-        await f.writeAsString(jsonEncode({for (final e in _movies.entries) '${e.key}': e.value}));
+        await f.writeAsString(
+          jsonEncode({
+            'g': {for (final e in _movies.entries) '${e.key}': e.value},
+            'd': {for (final e in _minutes.entries) '${e.key}': e.value},
+          }),
+        );
       } catch (_) {}
     });
   }
@@ -87,18 +104,27 @@ class GenreIndex extends ChangeNotifier {
   /// A film's genres: null while unknown (not read yet).
   List<String>? movie(VodItem m) => _movies[m.id];
 
+  /// A film's running time in minutes, when its details were read.
+  int? minutes(VodItem m) {
+    final v = _minutes[m.id];
+    return v == null || v == 0 ? null : v;
+  }
+
+  /// Read already (genres and time); files of the first version had no times.
+  bool _known(int id) => _movies.containsKey(id) && _minutes.containsKey(id);
+
   final Map<int, List<String>> _series = {};
 
   /// A series' genres (from the list itself).
   List<String> series(SeriesItem s) => _series[s.id] ??= parseGenres(s.genre);
 
   /// Films whose genres are not known yet; the first [limit] are read.
-  int pendingOf(Iterable<VodItem> items) => items.where((m) => !_movies.containsKey(m.id)).length;
+  int pendingOf(Iterable<VodItem> items) => items.where((m) => !_known(m.id)).length;
 
   /// Reads in the background the genres of [items] not known yet.
   void want(Iterable<VodItem> items, {int limit = 600}) {
     for (final m in items.take(limit)) {
-      if (_movies.containsKey(m.id) || !_queued.add(m.id)) continue;
+      if (_known(m.id) || !_queued.add(m.id)) continue;
       _queue.add(m);
     }
     _pump();
@@ -110,7 +136,7 @@ class GenreIndex extends ChangeNotifier {
     if (!_loaded) return;
     while (_running < _parallel && _queue.isNotEmpty) {
       final m = _queue.removeFirst();
-      if (_movies.containsKey(m.id)) {
+      if (_known(m.id)) {
         _queued.remove(m.id);
         continue;
       }
@@ -130,6 +156,8 @@ class GenreIndex extends ChangeNotifier {
       final info = await client.vodInfo(m);
       if (!identical(client, app.client)) return;
       _movies[m.id] = parseGenres(info.genre);
+      // 0: read, no time given (so it is not asked again).
+      _minutes[m.id] = parseRuntime(info.duration) ?? 0;
       _scheduleSave();
     } catch (_) {
       return; // asked again next time the category opens
@@ -222,4 +250,18 @@ List<String> parseGenres(String? raw) {
     if (!out.contains(name)) out.add(name);
   }
   return out;
+}
+
+/// "01:26:00", "86 min" or "5160" (seconds) -> minutes.
+int? parseRuntime(String? raw) {
+  if (raw == null) return null;
+  final t = raw.trim();
+  final hms = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$').firstMatch(t);
+  if (hms != null) {
+    final m = int.parse(hms.group(1)!) * 60 + int.parse(hms.group(2)!);
+    return m > 0 ? m : null;
+  }
+  final n = int.tryParse(RegExp(r'\d+').firstMatch(t)?.group(0) ?? '');
+  if (n == null || n <= 0) return null;
+  return t.contains('min') || n < 400 ? n : n ~/ 60;
 }

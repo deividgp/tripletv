@@ -336,7 +336,8 @@ class MoviePoster extends StatelessWidget {
   /// The category it belongs to, shown under the year (search results).
   final String? section;
   final bool autofocus;
-  const MoviePoster(this.item, {super.key, this.section, this.autofocus = false});
+  final VoidCallback? onFocused;
+  const MoviePoster(this.item, {super.key, this.section, this.autofocus = false, this.onFocused});
 
   @override
   Widget build(BuildContext context) {
@@ -348,6 +349,7 @@ class MoviePoster extends StatelessWidget {
     final client = context.read<AppState>().client;
     return PosterCard(
       genres: context.watch<GenreIndex>().movie(item),
+      onFocused: onFocused,
       loadPlot: client == null ? null : () async => (await client.vodInfo(item)).plot,
       title: item.name,
       image: item.cover,
@@ -371,7 +373,8 @@ class SeriesPoster extends StatelessWidget {
   final SeriesItem item;
   final String? section;
   final bool autofocus;
-  const SeriesPoster(this.item, {super.key, this.section, this.autofocus = false});
+  final VoidCallback? onFocused;
+  const SeriesPoster(this.item, {super.key, this.section, this.autofocus = false, this.onFocused});
 
   @override
   Widget build(BuildContext context) {
@@ -381,6 +384,7 @@ class SeriesPoster extends StatelessWidget {
     final req = seriesRatingRequest(item);
     return PosterCard(
       genres: context.read<GenreIndex>().series(item),
+      onFocused: onFocused,
       plot: item.plot ?? '',
       title: item.name,
       image: item.cover,

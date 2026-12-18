@@ -7,12 +7,14 @@ import '../../state/app_state.dart';
 import '../../state/catalog_index.dart';
 import '../../state/channel_numbers.dart';
 import '../../state/epg_service.dart';
+import '../../state/genre_index.dart';
 import '../../state/my_list.dart';
 import '../../state/watch_history.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
-import '../widgets/brand.dart';
+import '../widgets/browse_pane.dart' show cleanCardTitle;
 import '../widgets/focusable.dart';
+import '../widgets/hero_banner.dart';
 
 /// "Para ti": the start screen. Rows of what is most likely wanted now.
 class HomeFeedScreen extends StatefulWidget {
@@ -25,7 +27,57 @@ class HomeFeedScreen extends StatefulWidget {
 class _HomeFeedScreenState extends State<HomeFeedScreen> {
   late Future<(IndexedCatalog<VodItem>, IndexedCatalog<SeriesItem>)> _catalog;
   bool _askedRatings = false;
+  bool _askedGenres = false;
   bool _focused = false;
+
+  /// The title focused below, shown big at the top.
+  final _hero = ValueNotifier<HeroData?>(null);
+
+  @override
+  void dispose() {
+    _hero.dispose();
+    super.dispose();
+  }
+
+  HeroData _movieHero(VodItem m) {
+    final ratings = context.read<RatingsService>();
+    final genres = context.read<GenreIndex>().movie(m);
+    final client = context.read<AppState>().client;
+    final info = client?.vodInfo(m);
+    final min = context.read<GenreIndex>().minutes(m);
+    return HeroData(
+      key: 'm:${m.id}',
+      title: cleanCardTitle(m.name, m.year),
+      meta: [
+        if (m.year != null) '${m.year}',
+        if (genres != null && genres.isNotEmpty) genres.take(3).join(', '),
+        if (min != null) '${min ~/ 60 > 0 ? '${min ~/ 60} h ' : ''}${min % 60} min',
+      ].join(' · '),
+      imdb: ratings.cached(vodRatingRequest(m)),
+      panelRating: m.rating,
+      poster: m.cover,
+      loadPlot: info == null ? null : () async => (await info).plot,
+      loadBackdrop: info == null ? null : () async => (await info).backdrop,
+    );
+  }
+
+  HeroData _seriesHero(SeriesItem s) {
+    final genres = context.read<GenreIndex>().series(s);
+    return HeroData(
+      key: 's:${s.id}',
+      title: cleanCardTitle(s.name, s.year),
+      meta: [if (s.year != null) '${s.year}', if (genres.isNotEmpty) genres.take(3).join(', ')].join(' · '),
+      imdb: context.read<RatingsService>().cached(seriesRatingRequest(s)),
+      panelRating: s.rating,
+      poster: s.cover,
+      plot: s.plot,
+      backdrop: s.backdrop,
+    );
+  }
+
+  void _show(HeroData d) {
+    if (_hero.value?.key != d.key) _hero.value = d;
+  }
 
   /// With no "Seguir viendo" or favourite channels nothing had the initial
   /// focus, and the first arrow landed on whatever card geometry picked: put it
@@ -98,6 +150,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     final myList = context.watch<MyList>();
     final numbers = context.watch<ChannelNumbers>();
     final ratings = context.watch<RatingsService>();
+    final genreIndex = context.watch<GenreIndex>();
     final app = context.read<AppState>();
 
     // One card per series: its most recent episode (entries are newest first).
@@ -121,18 +174,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
       builder: (context, snap) {
         // Here, not in build(): the catalogue arriving rebuilds only this part.
         WidgetsBinding.instance.addPostFrameCallback((_) => _ensureFocus());
-        final rows = <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 24, 28, 4),
-            child: Row(
-              children: [
-                const Wordmark(height: 40),
-                const Spacer(),
-                Text(app.active?.name ?? '', style: const TextStyle(color: Colors.white54)),
-              ],
-            ),
-          ),
-        ];
+        final rows = <Widget>[];
 
         if (resume.isNotEmpty) {
           rows.add(
@@ -147,6 +189,24 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                     child: FocusableCard(
                       autofocus: i == 0,
                       onTap: () => openPlayer(context, [e.item], 0),
+                      onFocusChange: (f) {
+                        if (!f) return;
+                        final movieId = e.item.id.startsWith('m:') ? int.tryParse(e.item.id.substring(2)) : null;
+                        final movie = movieId == null
+                            ? null
+                            : snap.data?.$1.items.where((m) => m.id == movieId).firstOrNull;
+                        _show(
+                          movie != null
+                              ? _movieHero(movie)
+                              : HeroData(
+                                  key: 'r:${e.item.id}',
+                                  title: e.item.title,
+                                  meta: 'Quedan ${formatDuration(e.duration - e.position)}',
+                                  poster: e.item.logo,
+                                  backdrop: e.item.seriesId == null ? null : e.item.logo,
+                                ),
+                        );
+                      },
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -212,7 +272,12 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               icon: Icons.bookmark,
               children: [
                 for (final s in later)
-                  SizedBox(width: 160, child: s.movie != null ? MoviePoster(s.movie!) : SeriesPoster(s.series!)),
+                  SizedBox(
+                    width: 160,
+                    child: s.movie != null
+                        ? MoviePoster(s.movie!, onFocused: () => _show(_movieHero(s.movie!)))
+                        : SeriesPoster(s.series!, onFocused: () => _show(_seriesHero(s.series!))),
+                  ),
               ],
             ),
           );
@@ -237,24 +302,42 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               _Row(
                 title: 'Mejor valoradas (IMDb ≥ 7) entre las novedades',
                 icon: Icons.star,
-                children: [for (final m in best.take(30)) SizedBox(width: 160, child: MoviePoster(m))],
+                children: [for (final m in best.take(30)) _moviePoster(m)],
               ),
             );
           }
+          rows.addAll(_smartRows(recentMovies, genreIndex));
+          final now = DateTime.now();
+          final week = recentMovies.where((m) => m.added != null && now.difference(m.added!).inDays < 7).toList();
           rows.add(
-            _Row(
-              title: 'Películas recién añadidas',
-              icon: Icons.new_releases_outlined,
-              children: [for (final m in recentMovies.take(30)) SizedBox(width: 160, child: MoviePoster(m))],
-            ),
+            week.length >= 8
+                ? _Row(
+                    title: 'Esta semana en tu lista · ${week.length >= 300 ? '300+' : week.length}',
+                    icon: Icons.new_releases_outlined,
+                    children: [for (final m in week.take(40)) _moviePoster(m)],
+                  )
+                : _Row(
+                    title: 'Películas recién añadidas',
+                    icon: Icons.new_releases_outlined,
+                    children: [for (final m in recentMovies.take(30)) _moviePoster(m)],
+                  ),
           );
+          if (_hero.value == null && recentMovies.isNotEmpty) {
+            final first = best.isNotEmpty ? best.first : recentMovies.first;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _hero.value == null) _show(_movieHero(first));
+            });
+          }
           final recentSeries = _recentOnce(series.items, (s) => s.added, 30);
           if (recentSeries.isNotEmpty) {
             rows.add(
               _Row(
                 title: 'Series recién actualizadas',
                 icon: Icons.video_library_outlined,
-                children: [for (final s in recentSeries) SizedBox(width: 160, child: SeriesPoster(s))],
+                children: [
+                  for (final s in recentSeries)
+                    SizedBox(width: 160, child: SeriesPoster(s, onFocused: () => _show(_seriesHero(s)))),
+                ],
               ),
             );
           }
@@ -275,9 +358,104 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           );
         }
 
-        return ListView(padding: const EdgeInsets.only(bottom: 32), children: rows);
+        // The banner stays put; the rows scroll under it.
+        return Column(
+          children: [
+            HeroBanner(
+              data: _hero,
+              trailing: Text(app.active?.name ?? '', style: const TextStyle(color: Colors.white54)),
+            ),
+            Expanded(
+              child: ListView(padding: const EdgeInsets.only(bottom: 32), children: rows),
+            ),
+          ],
+        );
       },
     );
+  }
+
+  Widget _moviePoster(VodItem m) => SizedBox(width: 160, child: MoviePoster(m, onFocused: () => _show(_movieHero(m))));
+
+  /// Rows made from the newest films' genres and running times: what suits
+  /// the time of day, the most common genres, and short ones.
+  List<Widget> _smartRows(List<VodItem> recent, GenreIndex gi) {
+    final ratings = context.read<RatingsService>();
+    if (!_askedGenres) {
+      _askedGenres = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => gi.want(recent.take(200)));
+    }
+    final pool = recent.take(300).toList();
+    double score(VodItem m) => ratings.cached(vodRatingRequest(m)) ?? m.rating ?? 0;
+    List<VodItem> of(Set<String> gs) {
+      final l = pool.where((m) => gi.movie(m)?.any(gs.contains) ?? false).toList()
+        ..sort((a, b) => score(b).compareTo(score(a)));
+      return l;
+    }
+
+    final out = <Widget>[];
+    final used = <String>{};
+    final now = DateTime.now();
+    final weekend = now.weekday >= DateTime.saturday;
+    if (now.hour >= 20 || now.hour < 2) {
+      const gs = {'Terror', 'Suspense', 'Misterio'};
+      final l = of(gs);
+      if (l.length >= 6) {
+        used.addAll(gs);
+        out.add(
+          _Row(
+            title: 'Para esta noche: terror y suspense',
+            icon: Icons.nightlight_round,
+            children: [for (final m in l.take(30)) _moviePoster(m)],
+          ),
+        );
+      }
+    } else if (weekend && now.hour >= 9 && now.hour < 16) {
+      const gs = {'Familia', 'Animación', 'Infantil'};
+      final l = of(gs);
+      if (l.length >= 6) {
+        used.addAll(gs);
+        out.add(
+          _Row(
+            title: 'En familia',
+            icon: Icons.family_restroom,
+            children: [for (final m in l.take(30)) _moviePoster(m)],
+          ),
+        );
+      }
+    }
+    // The three genres most present among the newest titles.
+    final counts = <String, int>{};
+    for (final m in pool) {
+      for (final g in gi.movie(m) ?? const <String>[]) {
+        if (!used.contains(g)) counts[g] = (counts[g] ?? 0) + 1;
+      }
+    }
+    final top = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    for (final g in top.take(3)) {
+      final l = of({g});
+      if (l.length < 6) continue;
+      out.add(
+        _Row(
+          title: 'Novedades de ${g.toLowerCase()}',
+          icon: Icons.local_movies_outlined,
+          children: [for (final m in l.take(30)) _moviePoster(m)],
+        ),
+      );
+    }
+    final short = pool.where((m) {
+      final t = gi.minutes(m);
+      return t != null && t <= 90;
+    }).toList()..sort((a, b) => score(b).compareTo(score(a)));
+    if (short.length >= 6) {
+      out.add(
+        _Row(
+          title: 'De una sentada: menos de 90 minutos',
+          icon: Icons.timer_outlined,
+          children: [for (final m in short.take(30)) _moviePoster(m)],
+        ),
+      );
+    }
+    return out;
   }
 
   Widget _channelRow(
@@ -360,7 +538,23 @@ class _Row extends StatelessWidget {
   const _Row({required this.title, required this.icon, required this.children, this.height = 300});
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    // Entering a row: the whole row (its title too) comes into view, at the top
+    // under Inicio's banner; scrolling only to the card left the title cut.
+    onFocusChange: (has) {
+      if (!has) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+        }
+      });
+    },
+    child: _content(context),
+  );
+
+  Widget _content(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Padding(

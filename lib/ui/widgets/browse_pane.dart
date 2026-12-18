@@ -844,6 +844,9 @@ class PosterCard extends StatelessWidget {
   final String? plot;
   final Future<String?> Function()? loadPlot;
 
+  /// Called when it takes the focus (Inicio's banner follows it).
+  final VoidCallback? onFocused;
+
   const PosterCard({
     super.key,
     required this.title,
@@ -864,22 +867,19 @@ class PosterCard extends StatelessWidget {
     this.genres,
     this.plot,
     this.loadPlot,
+    this.onFocused,
   });
 
   /// The title without the year in brackets, which goes on the line below.
-  String get _shownTitle {
-    final y = year;
-    if (y == null) return title;
-    final t = title.replaceAll(RegExp(r'\s*\(\s*' + y.toString() + r'\s*\)'), '').trim();
-    return t.isEmpty ? title : t;
-  }
+  String get _shownTitle => cleanCardTitle(title, year);
 
   String get _yearLine =>
       [if (year != null) '$year', if (genres != null && genres!.isNotEmpty) genres!.take(2).join(', ')].join(' · ');
 
   @override
   Widget build(BuildContext context) {
-    if (plot == null && loadPlot == null) return _card(context, null);
+    // With a banner following the focus (Inicio) the enlarged card would repeat it.
+    if ((plot == null && loadPlot == null) || onFocused != null) return _card(context, null);
     return DwellPreview(
       builder: (f) => _card(context, f),
       preview: (context) => PosterPreviewCard(
@@ -900,7 +900,10 @@ class PosterCard extends StatelessWidget {
       onTap();
     },
     onLongPress: onLongPress,
-    onFocusChange: onFocusChange,
+    onFocusChange: (f) {
+      onFocusChange?.call(f);
+      if (f) onFocused?.call();
+    },
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -992,6 +995,13 @@ class PosterCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// [title] without "([year])": cards show the year on a line of its own.
+String cleanCardTitle(String title, int? year) {
+  if (year == null) return title;
+  final t = title.replaceAll(RegExp(r'\s*\(\s*' + year.toString() + r'\s*\)'), '').trim();
+  return t.isEmpty ? title : t;
 }
 
 /// Yellow "IMDb 7.8" badge, or a grey star with the panel rating as fallback.
