@@ -158,6 +158,9 @@ class CycleTile<T> extends StatelessWidget {
   final T value;
   final String Function(T) label;
   final Color Function(T)? swatch;
+
+  /// Style of the value's label (a typeface shown in itself).
+  final TextStyle Function(T)? labelStyle;
   final ValueChanged<T> onChanged;
   final bool autofocus;
 
@@ -171,6 +174,7 @@ class CycleTile<T> extends StatelessWidget {
     required this.label,
     required this.onChanged,
     this.swatch,
+    this.labelStyle,
     this.autofocus = false,
   });
 
@@ -210,7 +214,7 @@ class CycleTile<T> extends StatelessWidget {
           children: [
             Icon(Icons.chevron_left, color: i > 0 ? Colors.white70 : Colors.white24),
             SizedBox(
-              width: 150,
+              width: 190,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -231,7 +235,7 @@ class CycleTile<T> extends StatelessWidget {
                       label(value),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 17, color: Colors.white),
+                      style: const TextStyle(fontSize: 17, color: Colors.white).merge(labelStyle?.call(value)),
                     ),
                   ),
                 ],

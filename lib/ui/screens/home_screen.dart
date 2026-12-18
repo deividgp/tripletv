@@ -15,6 +15,7 @@ import '../../state/my_list.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
 import '../widgets/browse_pane.dart';
+import '../widgets/focusable.dart';
 import '../widgets/update_dialog.dart';
 import 'content_filter_screen.dart';
 import 'guide_screen.dart';
@@ -123,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final ctx = _contentKey.currentContext;
       if (ctx == null) return null;
       final scope = FocusScope.of(ctx);
-      final target = scope.focusedChild ?? scope.traversalDescendants.where((n) => n.canRequestFocus).firstOrNull;
+      final target = scope.focusedChild ?? startFocusIn(scope);
       target?.requestFocus();
       return target == null ? null : KeyEventResult.handled;
     }

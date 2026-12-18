@@ -219,7 +219,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final audioChanged = t.audio.id != _track.audio.id;
         setState(() => _track = t);
         if (audioChanged) _channels = null;
+        _readSid();
       }),
+      // A downloaded file is reported with its URI as id, the list has it by number.
+      _player.stream.tracks.listen((_) => _readSid()),
       _player.stream.playing.listen((p) {
         setState(() => _playing = p);
         if (p) _scheduleAutoSubs();
@@ -960,6 +963,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _textMark = null;
   });
 
+  /// mpv's number for the subtitle shown ("no" when off).
+  String? _sid;
+
+  Future<void> _readSid() async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return;
+    try {
+      final sid = await native.getProperty('sid');
+      if (mounted && sid != _sid) setState(() => _sid = sid);
+    } catch (_) {}
+  }
+
+  bool _isCurrentSub(SubtitleTrack t) => t.id == _track.subtitle.id || (_sid != null && t.id == _sid);
+
   Iterable<AudioTrack> get _realAudio => _tracks.audio.where((t) => t.id != 'auto' && t.id != 'no');
   Iterable<SubtitleTrack> get _realSubtitles => _tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no');
 
@@ -1066,7 +1083,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pf = FocusManager.instance.primaryFocus;
       if (!mounted || (pf != null && pf != _panelScope && _panelScope.descendants.contains(pf))) return;
-      _panelScope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull?.requestFocus();
+      final rows = _panelScope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal);
+      // The track in use when there is one (Desactivados was taken first, one OK
+      // away from turning the subtitles off).
+      final current = rows.where((n) => n.context?.findAncestorWidgetOfExactType<_TrackTile>()?.selected == true);
+      (current.firstOrNull ?? rows.firstOrNull)?.requestFocus();
     });
   }
 
@@ -1738,8 +1759,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         body = ListView(
           children: [
             _TrackTile(
-              autofocus: _track.subtitle.id == 'no' || _track.subtitle.id == 'auto' && subs.isEmpty,
-              selected: _track.subtitle.id == 'no',
+              autofocus: !subs.any(_isCurrentSub) && (_track.subtitle.id == 'no' || subs.isEmpty),
+              selected: _track.subtitle.id == 'no' && !subs.any(_isCurrentSub),
               title: 'Desactivados',
               onTap: () {
                 _player.setSubtitleTrack(SubtitleTrack.no());
@@ -1749,8 +1770,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
             for (final (i, t) in subs.indexed)
               _TrackTile(
-                autofocus: t.id == _track.subtitle.id,
-                selected: t.id == _track.subtitle.id,
+                autofocus: _isCurrentSub(t),
+                selected: _isCurrentSub(t),
                 title: _describe(t.language, t.title, i),
                 subtitle: t.codec ?? (t.uri ? 'Externo' : null),
                 onTap: () {

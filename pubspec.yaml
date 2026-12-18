@@ -83,6 +83,38 @@ flutter:
           weight: 700
         - asset: assets/fonts/Manrope-800.ttf
           weight: 800
+    # Subtitle typefaces (SIL Open Font License, see assets/fonts/subtitles),
+    # cut to Latin with accents: other scripts fall back to the system fonts.
+    - family: SubRoboto
+      fonts:
+        - asset: assets/fonts/subtitles/SubRoboto-500.ttf
+          weight: 500
+        - asset: assets/fonts/subtitles/SubRoboto-700.ttf
+          weight: 700
+    - family: SubOpenSans
+      fonts:
+        - asset: assets/fonts/subtitles/SubOpenSans-500.ttf
+          weight: 500
+        - asset: assets/fonts/subtitles/SubOpenSans-700.ttf
+          weight: 700
+    - family: SubAtkinson
+      fonts:
+        - asset: assets/fonts/subtitles/SubAtkinson-400.ttf
+          weight: 400
+        - asset: assets/fonts/subtitles/SubAtkinson-700.ttf
+          weight: 700
+    - family: SubNotoSerif
+      fonts:
+        - asset: assets/fonts/subtitles/SubNotoSerif-500.ttf
+          weight: 500
+        - asset: assets/fonts/subtitles/SubNotoSerif-700.ttf
+          weight: 700
+    - family: SubFiraCondensed
+      fonts:
+        - asset: assets/fonts/subtitles/SubFiraCondensed-500.ttf
+          weight: 500
+        - asset: assets/fonts/subtitles/SubFiraCondensed-700.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

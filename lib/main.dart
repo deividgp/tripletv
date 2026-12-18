@@ -23,6 +23,7 @@ import 'state/watch_history.dart';
 import 'ui/screens/home_screen.dart';
 import 'ui/screens/profiles_screen.dart';
 import 'ui/widgets/brand.dart';
+import 'ui/widgets/focusable.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -245,7 +246,7 @@ class _FocusRescueState extends State<FocusRescue> {
       final lost = f == null || f is FocusScopeNode || !f.canRequestFocus || f.context == null;
       if (!lost) return KeyEventResult.ignored;
       final scope = f is FocusScopeNode ? f : FocusManager.instance.rootScope;
-      final target = scope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull;
+      final target = startFocusIn(scope);
       if (target == null) return KeyEventResult.ignored;
       target.requestFocus();
       return KeyEventResult.handled;

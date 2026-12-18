@@ -35,9 +35,11 @@ class SettingsScreen extends StatelessWidget {
   }
 
   static String _subtitleSummary(SubtitleStyle st) => [
-    'Tamaño ${subtitleSizeName(st.size).toLowerCase()}',
-    kSubtitleColors[st.color]!.$2.toLowerCase(),
-    kSubtitleBackgrounds[st.background]!.toLowerCase(),
+    kSubtitleFonts[st.font]!.$3.split(' (').first,
+    kSubtitleSizes[st.size]!.toLowerCase(),
+    kSubtitleTextColors[st.color]!.$2.toLowerCase(),
+    if (st.outline != 'none') 'borde ${kSubtitleOutlines[st.outline]!.$2.toLowerCase()}',
+    if (st.background != 'none') 'con fondo',
     if (st.bold) 'negrita',
   ].join(' · ');
 

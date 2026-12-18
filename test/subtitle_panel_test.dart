@@ -74,9 +74,28 @@ void main() {
   });
 
   test('subtitle style survives a round trip and ignores unknown values', () {
-    const s = SubtitleStyle(size: 1.2, color: 'yellow', background: 'box', position: 'high', bold: true);
+    const s = SubtitleStyle(
+      font: 'atkinson',
+      size: 1.3,
+      color: 'yellow',
+      outline: 'thick',
+      outlineColor: 'navy',
+      shadow: 'strong',
+      background: 'block',
+      backgroundColor: 'darkgrey',
+      backgroundOpacity: 0.75,
+      position: 'high',
+      bold: true,
+    );
     expect(SubtitleStyle.fromJson(s.toJson()), s);
-    final bad = SubtitleStyle.fromJson({'size': 9.0, 'color': 'pink', 'background': 1, 'position': null});
+    final bad = SubtitleStyle.fromJson({
+      'font': 'comic',
+      'size': 9.0,
+      'color': 'purple',
+      'background': 1,
+      'position': null,
+      'backgroundOpacity': 0.33,
+    });
     expect(bad, const SubtitleStyle());
     expect(SubtitleStyle.fromJson(null), const SubtitleStyle());
   });
