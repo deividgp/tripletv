@@ -11,6 +11,7 @@ import 'addons/addon_manager.dart';
 import 'addons/ratings_service.dart';
 import 'core/desktop_window.dart';
 import 'core/perf_log.dart';
+import 'core/tv_home.dart';
 import 'core/vpn.dart';
 import 'state/app_state.dart';
 import 'state/catalog_index.dart';
@@ -49,6 +50,7 @@ Future<void> main() async {
   await ratings.load();
   final history = WatchHistory();
   await history.load();
+  TvHome.start(history);
   final myList = MyList();
   await myList.load();
   final filter = ContentFilter(prefs);
@@ -100,6 +102,7 @@ class TripleTvApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF00B4D8), brightness: Brightness.dark);
     return MaterialApp(
+      navigatorKey: TvHome.navigatorKey,
       title: kAppName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(scheme),

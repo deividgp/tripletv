@@ -26,6 +26,20 @@ import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
 
 class MainActivity : FlutterActivity() {
+    private var links: MethodChannel? = null
+    private var pendingLink: String? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        pendingLink = intent?.data?.takeIf { it.scheme == "tripletv" }?.toString()
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val link = intent.data?.takeIf { it.scheme == "tripletv" }?.toString() ?: return
+        links?.invokeMethod("open", link)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tripletv/video_surface")
@@ -41,7 +55,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tripletv/update")
+        // Home screen row and the links it opens (tripletv://resume?id=...).
+        val tvHome = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tripletv/tv_home")
+        links = tvHome
+        tvHome.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "sync" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    WatchNext.sync(applicationContext, call.arguments as List<Map<String, Any?>>)
+                    result.success(null)
+                }
+                // The link the app was opened with, once.
+                "initialLink" -> {
+                    val link = pendingLink
+                    pendingLink = null
+                    result.success(link)
+                }
+                else -> result.notImplemented()
+            }
+        }
+                MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tripletv/update")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "installApk" -> result.success(installApk(call.arguments as String))

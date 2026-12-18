@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../addons/addon_manager.dart';
+import '../../core/tv_home.dart';
 import '../../stremio/explore_screen.dart';
 import '../../stremio/catalogs.dart';
 import '../../state/app_state.dart';
@@ -68,6 +69,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    // Opened from the TV home screen's "Continue watching": that title.
+    WidgetsBinding.instance.addPostFrameCallback((_) => TvHome.openInitialLink());
     // New version on GitHub? (at most once a day, a few seconds after start)
     Future.delayed(const Duration(seconds: 4), () {
       if (mounted) checkForUpdatesQuietly(context);

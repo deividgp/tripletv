@@ -82,4 +82,6 @@ flutter {
 dependencies {
     // FileProvider: hands the downloaded update to the system installer.
     implementation("androidx.core:core:1.13.1")
+    // Google TV's "Continue watching" row (WatchNext.kt).
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
 }
