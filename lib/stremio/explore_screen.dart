@@ -30,7 +30,7 @@ class ExploreScreen extends StatelessWidget {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 40),
+      padding: const EdgeInsets.only(top: 10, bottom: 40),
       itemCount: catalogs.length,
       itemBuilder: (context, i) => _CatalogRow(catalog: catalogs[i], autofocus: i == 0),
     );

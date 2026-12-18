@@ -30,7 +30,7 @@ class GuideHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+    padding: const EdgeInsets.fromLTRB(16, 8, 24, 0),
     child: SizedBox(
       height: 32,
       child: Row(

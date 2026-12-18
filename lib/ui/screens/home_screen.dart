@@ -243,9 +243,12 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Row(
                   children: [
-                    // Scrollable so every section fits on a TV screen.
+                    // Shrinks to fit when the screen is shorter than the menu (it used to
+                    // scroll, and on some TVs the last entries showed cut off).
                     LayoutBuilder(
-                      builder: (context, c) => SingleChildScrollView(
+                      builder: (context, c) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.topCenter,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(minHeight: c.maxHeight),
                           child: IntrinsicHeight(

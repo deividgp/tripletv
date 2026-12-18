@@ -355,7 +355,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
                 children: [
                   if (widget.onManageCategories != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                      padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
                       child: TextButton.icon(
                         onPressed: widget.onManageCategories,
                         icon: const Icon(Icons.visibility_off, size: 18),
@@ -369,7 +369,9 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
                         final ordered = _ordered(cats);
                         final p = widget.pinned.length;
                         return ListView.builder(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          // Inset from the menu's divider: the selected row's band
+                          // touched it.
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
                           itemCount: ordered.length + 1 + p,
                           itemBuilder: (context, i) {
                             final c = i < p
@@ -402,7 +404,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
                     skipTraversal: true,
                     onKeyEvent: (_, e) => _arrowTo(e, LogicalKeyboardKey.arrowDown),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      padding: const EdgeInsets.fromLTRB(20, 20, 28, 4),
                       child: Row(
                         children: [
                           Expanded(
@@ -552,13 +554,15 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     _started = true;
     final i = items.indexWhere(match);
     if (i < 0) return null;
-    const extent = 170.0, gap = 16.0, pad = 16.0;
-    final inner = width - 2 * pad;
+    const extent = 170.0, gap = 16.0;
+    final inner = width - _gridPad.horizontal;
     final cols = ((inner + gap) / (extent + gap)).ceil().clamp(1, 1000);
     final cellW = (inner - (cols - 1) * gap) / cols;
     final rowH = cellW / (2 / 3.7) + gap;
     return ScrollController(initialScrollOffset: ((i ~/ cols) - 1).clamp(0, 1 << 30) * rowH);
   }
+
+  static const _gridPad = EdgeInsets.fromLTRB(20, 16, 28, 24);
 
   bool _started = false;
   ScrollController? _gridScroll;
@@ -567,7 +571,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     return widget.grid
         ? LayoutBuilder(builder: (context, box) => _grid(items, _gridScroll ??= _startAt(items, box.maxWidth)))
         : ListView.builder(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 12, 24, 24),
             itemCount: items.length,
             itemBuilder: (c, i) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
@@ -579,7 +583,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
   Widget _grid(List<T> items, ScrollController? controller) => GridView.builder(
     // The start position belongs to the category it was opened on.
     controller: _selected == widget.initialCategory ? controller : null,
-    padding: const EdgeInsets.all(16),
+    padding: _gridPad,
     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
       maxCrossAxisExtent: 170,
       childAspectRatio: 2 / 3.7,

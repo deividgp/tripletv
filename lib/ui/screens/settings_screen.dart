@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/lang.dart';
 import '../../core/vpn.dart';
+import '../../player/subtitle_style.dart';
 import '../../state/app_state.dart';
 import '../../state/catalog_index.dart';
 import '../../core/updater.dart' show kRepoUrl;
@@ -14,6 +15,7 @@ import '../widgets/settings_kit.dart';
 import '../widgets/update_dialog.dart';
 import 'addons_screen.dart';
 import 'content_filter_screen.dart';
+import 'subtitle_style_screen.dart';
 import 'sync_screen.dart';
 import 'vpn_screen.dart';
 
@@ -31,6 +33,13 @@ class SettingsScreen extends StatelessWidget {
     String two(int n) => n.toString().padLeft(2, '0');
     return '${two(d.day)}/${two(d.month)}/${d.year}';
   }
+
+  static String _subtitleSummary(SubtitleStyle st) => [
+    'Tamaño ${subtitleSizeName(st.size).toLowerCase()}',
+    kSubtitleColors[st.color]!.$2.toLowerCase(),
+    kSubtitleBackgrounds[st.background]!.toLowerCase(),
+    if (st.bold) 'negrita',
+  ].join(' · ');
 
   static String _label<T>(List<Choice<T>> choices, T v) =>
       choices.where((c) => c.value == v).firstOrNull?.label ?? '$v';
@@ -72,6 +81,13 @@ class SettingsScreen extends StatelessWidget {
             final r = await pickLanguages(context, 'Subtítulos', s.subtitleLangs);
             if (r != null) app.updateSettings(s.copyWith(subtitleLangs: r));
           },
+        ),
+        ListTile(
+          leading: const Icon(Icons.closed_caption_outlined),
+          title: const Text('Aspecto de los subtítulos'),
+          subtitle: Text(_subtitleSummary(s.subtitleStyle)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubtitleStyleScreen())),
         ),
         ListTile(
           leading: const Icon(Icons.speaker),
@@ -126,6 +142,15 @@ class SettingsScreen extends StatelessWidget {
             final r = await _pickBackground(context, s.background);
             if (r != null) app.updateSettings(s.copyWith(background: r));
           },
+        ),
+        CycleTile<int>(
+          icon: Icons.fit_screen_outlined,
+          title: 'Margen de pantalla',
+          subtitle: 'Si la tele corta los bordes, súbelo con → hasta ver la interfaz entera',
+          values: const [0, 1, 2, 3, 4, 5],
+          value: s.screenMargin,
+          label: (v) => v == 0 ? 'Sin margen' : '$v %',
+          onChanged: (v) => app.updateSettings(s.copyWith(screenMargin: v)),
         ),
         ListTile(
           leading: const Icon(Icons.extension),

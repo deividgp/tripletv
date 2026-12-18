@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/vpn.dart';
+import '../player/subtitle_style.dart';
 
 import '../xtream/models.dart';
 import '../xtream/xtream_client.dart';
@@ -45,6 +46,13 @@ class AppSettings {
   /// WireGuard tunnel: off, auto (on a connection failure) or always.
   final String vpnMode;
 
+  /// Size, colour and placement of the subtitles.
+  final SubtitleStyle subtitleStyle;
+
+  /// Empty border around the whole UI, in % of the screen on each side, for
+  /// TVs that crop the edges (overscan). 0 to 5.
+  final int screenMargin;
+
   const AppSettings({
     this.audioLangs = const ['es'],
     this.subtitleLangs = const ['es'],
@@ -55,6 +63,8 @@ class AppSettings {
     this.background = 'nebula',
     this.matchFrameRate = true,
     this.vpnMode = 'off',
+    this.subtitleStyle = const SubtitleStyle(),
+    this.screenMargin = 0,
   });
 
   AppSettings copyWith({
@@ -67,6 +77,8 @@ class AppSettings {
     String? background,
     bool? matchFrameRate,
     String? vpnMode,
+    SubtitleStyle? subtitleStyle,
+    int? screenMargin,
   }) => AppSettings(
     audioLangs: audioLangs ?? this.audioLangs,
     subtitleLangs: subtitleLangs ?? this.subtitleLangs,
@@ -77,6 +89,8 @@ class AppSettings {
     background: background ?? this.background,
     matchFrameRate: matchFrameRate ?? this.matchFrameRate,
     vpnMode: vpnMode ?? this.vpnMode,
+    subtitleStyle: subtitleStyle ?? this.subtitleStyle,
+    screenMargin: screenMargin ?? this.screenMargin,
   );
 
   Map<String, dynamic> toJson() => {
@@ -89,6 +103,8 @@ class AppSettings {
     'background': background,
     'matchFrameRate': matchFrameRate,
     'vpnMode': vpnMode,
+    'subtitleStyle': subtitleStyle.toJson(),
+    'screenMargin': screenMargin,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -104,6 +120,8 @@ class AppSettings {
       background: j['background'] as String? ?? d.background,
       matchFrameRate: j['matchFrameRate'] as bool? ?? d.matchFrameRate,
       vpnMode: kVpnModeKeys.contains(j['vpnMode']) ? j['vpnMode'] as String : d.vpnMode,
+      subtitleStyle: SubtitleStyle.fromJson(j['subtitleStyle']),
+      screenMargin: ((j['screenMargin'] as num?)?.toInt() ?? d.screenMargin).clamp(0, 5),
     );
   }
 }

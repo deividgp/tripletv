@@ -135,7 +135,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final app = context.watch<AppState>();
     final empty = _live.isEmpty && _movies.isEmpty && _series.isEmpty;
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(28, 24, 32, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

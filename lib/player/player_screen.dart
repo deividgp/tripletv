@@ -27,6 +27,8 @@ import '../stremio/sources_dialog.dart';
 import '../stremio/stremio.dart';
 import 'android_video_surface.dart';
 import 'play_item.dart';
+import 'subtitle_style.dart';
+import '../ui/screens/subtitle_style_screen.dart';
 import 'subtitle_search_panel.dart';
 
 /// The standard frame rate closest to a measured one (within 2 %), or null.
@@ -977,12 +979,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if ((lift - _subLift).abs() < 1) return;
     // Also places the skip and next-episode cards above the controls.
     setState(() => _subLift = lift);
-    if (!Platform.isAndroid) {
-      _videoKey.currentState?.setSubtitleViewPadding(
-        EdgeInsets.fromLTRB(16, 0, 16, 24 + lift),
-        duration: const Duration(milliseconds: 180),
-      );
-    }
   }
 
   void _showBanner() {
@@ -1247,24 +1243,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 fit: StackFit.expand,
                 children: [
                   if (Platform.isAndroid)
-                    AndroidVideoSurface(player: _player, subtitleLift: _subLift)
+                    AndroidVideoSurface(player: _player)
                   else
                     Video(
                       key: _videoKey,
                       controller: _video,
                       controls: NoVideoControls,
-                      subtitleViewConfiguration: const SubtitleViewConfiguration(
-                        style: TextStyle(
-                          fontSize: 50,
-                          color: Colors.white,
-                          height: 1.3,
-                          shadows: [
-                            Shadow(blurRadius: 6, color: Colors.black),
-                            Shadow(blurRadius: 2, color: Colors.black),
-                          ],
-                        ),
-                      ),
+                      // Drawn below by SubtitleOverlay, the same on every platform.
+                      subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false),
                     ),
+                  Selector<AppState, SubtitleStyle>(
+                    key: const ValueKey('subtitles'),
+                    selector: (_, a) => a.settings.subtitleStyle,
+                    builder: (_, style, _) => SubtitleOverlay(player: _player, style: style, lift: _subLift),
+                  ),
                   if (_cover) const ColoredBox(key: ValueKey('cover'), color: Colors.black),
                   // Keys keep every layer matched to its element when the ones before it come and go (the
                   // spinner flickers on every live buffering): unkeyed, the controls were rebuilt from
@@ -1781,6 +1773,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
               leading: const Icon(Icons.folder_open),
               title: const Text('Cargar archivo…'),
               onTap: _loadLocalFile,
+            ),
+            ListTile(
+              leading: const Icon(Icons.format_size),
+              title: const Text('Aspecto…'),
+              subtitle: const Text('Tamaño, color, fondo y posición'),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubtitleStyleScreen())),
             ),
             ListTile(
               leading: const Icon(Icons.timer_outlined),

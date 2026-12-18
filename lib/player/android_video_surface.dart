@@ -11,10 +11,7 @@ import 'package:media_kit/media_kit.dart';
 /// renderers; a SurfaceView is what Kodi and mpv-android use.
 class AndroidVideoSurface extends StatefulWidget {
   final Player player;
-
-  /// Extra bottom space for the subtitles (the player's controls are shown).
-  final double subtitleLift;
-  const AndroidVideoSurface({super.key, required this.player, this.subtitleLift = 0});
+  const AndroidVideoSurface({super.key, required this.player});
 
   /// mpv options for this output. Call before the first open().
   static Future<void> configure(Player player) async {
@@ -87,69 +84,25 @@ class _AndroidVideoSurfaceState extends State<AndroidVideoSurface> {
 
   @override
   Widget build(BuildContext context) => ExcludeFocus(
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        PlatformViewLink(
-          viewType: _viewType,
-          surfaceFactory: (context, controller) => AndroidViewSurface(
-            controller: controller as AndroidViewController,
-            gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
-            hitTestBehavior: PlatformViewHitTestBehavior.transparent,
-          ),
-          onCreatePlatformView: (params) {
-            _viewId = params.id;
-            // Hybrid composition: required for a real SurfaceView.
-            return PlatformViewsService.initExpensiveAndroidView(
-                id: params.id,
-                viewType: _viewType,
-                layoutDirection: TextDirection.ltr,
-                creationParamsCodec: const StandardMessageCodec(),
-              )
-              ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
-              ..create();
-          },
-        ),
-        _Subtitles(player: widget.player, lift: widget.subtitleLift),
-      ],
+    child: PlatformViewLink(
+      viewType: _viewType,
+      surfaceFactory: (context, controller) => AndroidViewSurface(
+        controller: controller as AndroidViewController,
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+        hitTestBehavior: PlatformViewHitTestBehavior.transparent,
+      ),
+      onCreatePlatformView: (params) {
+        _viewId = params.id;
+        // Hybrid composition: required for a real SurfaceView.
+        return PlatformViewsService.initExpensiveAndroidView(
+            id: params.id,
+            viewType: _viewType,
+            layoutDirection: TextDirection.ltr,
+            creationParamsCodec: const StandardMessageCodec(),
+          )
+          ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
+          ..create();
+      },
     ),
-  );
-}
-
-/// Subtitles from mpv's text output, drawn by Flutter (as on desktop).
-class _Subtitles extends StatelessWidget {
-  final Player player;
-  final double lift;
-  const _Subtitles({required this.player, this.lift = 0});
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder<List<String>>(
-    stream: player.stream.subtitle,
-    initialData: player.state.subtitle,
-    builder: (context, snap) {
-      final text = (snap.data ?? const []).where((l) => l.trim().isNotEmpty).join('\n').trim();
-      if (text.isEmpty) return const SizedBox.shrink();
-      return Align(
-        alignment: Alignment.bottomCenter,
-        child: AnimatedPadding(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          padding: EdgeInsets.fromLTRB(48, 0, 48, 56 + lift),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 40,
-              color: Colors.white,
-              height: 1.3,
-              shadows: [
-                Shadow(blurRadius: 6, color: Colors.black),
-                Shadow(blurRadius: 2, color: Colors.black),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
   );
 }

@@ -31,7 +31,7 @@ class HistoryScreen extends StatelessWidget {
     final history = context.watch<WatchHistory>();
     final entries = history.entries;
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(28, 24, 32, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

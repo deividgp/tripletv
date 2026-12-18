@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Shared pieces of the settings-type pages (Ajustes, VPN, Copia y
 /// sincronización, Filtros, Addons), so they line up and read the same.
@@ -145,4 +146,101 @@ Future<T?> showChoiceDialog<T>(BuildContext context, String title, List<Choice<T
       );
     },
   );
+}
+
+/// A setting row whose value moves with ←/→ and applies at once; OK or a
+/// click goes to the next value (after the last, back to the first).
+class CycleTile<T> extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final List<T> values;
+  final T value;
+  final String Function(T) label;
+  final Color Function(T)? swatch;
+  final ValueChanged<T> onChanged;
+  final bool autofocus;
+
+  const CycleTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.values,
+    required this.value,
+    required this.label,
+    required this.onChanged,
+    this.swatch,
+    this.autofocus = false,
+  });
+
+  void _step(int d) {
+    final i = values.indexOf(value);
+    onChanged(values[((i < 0 ? 0 : i) + d) % values.length]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final i = values.indexOf(value);
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, e) {
+        if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+        // At the first value ← is left alone: in Ajustes it goes to the side menu.
+        if (e.logicalKey == LogicalKeyboardKey.arrowLeft) {
+          if (i <= 0) return KeyEventResult.ignored;
+          _step(-1);
+          return KeyEventResult.handled;
+        }
+        if (e.logicalKey == LogicalKeyboardKey.arrowRight) {
+          if (i < values.length - 1) _step(1);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: ListTile(
+        autofocus: autofocus,
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: subtitle == null ? null : Text(subtitle!),
+        onTap: () => _step(1),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.chevron_left, color: i > 0 ? Colors.white70 : Colors.white24),
+            SizedBox(
+              width: 150,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (swatch != null) ...[
+                    Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: swatch!(value),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white38),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label(value),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 17, color: Colors.white),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, color: i < values.length - 1 ? Colors.white70 : Colors.white24),
+          ],
+        ),
+      ),
+    );
+  }
 }
