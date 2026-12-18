@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../state/channel_numbers.dart';
 import '../../state/epg_service.dart';
+import '../../state/reminders.dart';
 import '../../xtream/epg.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart' show channelMenu;
@@ -121,6 +122,7 @@ class GuideRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final epg = context.watch<EpgService>();
+    final reminders = context.watch<Reminders>();
     final myNumber = context.watch<ChannelNumbers>().numberOf(channel);
     final to = from.add(guideSpan);
     // Its own guide or a twin's; channels with neither are not asked.
@@ -238,6 +240,12 @@ class GuideRow extends StatelessWidget {
                                           ],
                                         ),
                                       ),
+                                    if (reminders.has(channel, p))
+                                      Positioned(
+                                        top: 4,
+                                        right: label ? -6 : 0,
+                                        child: Icon(Icons.notifications_active, size: 14, color: scheme.primary),
+                                      ),
                                     if (isNow)
                                       Positioned(
                                         left: label ? -10 : 0,
@@ -292,8 +300,22 @@ Future<void> showProgramInfo(BuildContext context, LiveChannel channel, EpgProgr
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
+        // Still to come: a notice when it starts (TripleTV open).
+        if (p.start.isAfter(DateTime.now()))
+          Builder(
+            builder: (context) {
+              final reminders = context.watch<Reminders>();
+              final on = reminders.has(channel, p);
+              return OutlinedButton.icon(
+                autofocus: true,
+                onPressed: () => reminders.toggle(channel, p),
+                icon: Icon(on ? Icons.notifications_off_outlined : Icons.notifications_active_outlined),
+                label: Text(on ? 'Quitar el aviso' : 'Recordármelo'),
+              );
+            },
+          ),
         FilledButton.icon(
-          autofocus: true,
+          autofocus: !p.start.isAfter(DateTime.now()),
           onPressed: () {
             Navigator.pop(context);
             onPlay();

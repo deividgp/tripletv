@@ -21,6 +21,7 @@ import 'package:tripletv/state/channel_numbers.dart';
 import 'package:tripletv/state/content_filter.dart';
 import 'package:tripletv/state/epg_service.dart';
 import 'package:tripletv/state/genre_index.dart';
+import 'package:tripletv/state/reminders.dart';
 import 'package:tripletv/ui/widgets/browse_pane.dart';
 import 'package:tripletv/xtream/epg.dart';
 import 'package:tripletv/xtream/models.dart';
@@ -99,6 +100,7 @@ void main() {
           ChangeNotifierProvider.value(value: filter),
           ChangeNotifierProvider.value(value: epg),
           ChangeNotifierProvider(create: (_) => GenreIndex(app)),
+          ChangeNotifierProvider(create: (_) => Reminders(p)),
           ChangeNotifierProvider.value(value: ChannelNumbers(p)),
           ChangeNotifierProvider.value(value: CatalogIndex(app, filter)),
         ],

@@ -8,6 +8,7 @@ import '../../state/catalog_index.dart';
 import '../../state/channel_numbers.dart';
 import '../../state/epg_service.dart';
 import '../../state/genre_index.dart';
+import '../../state/reminders.dart';
 import '../../state/my_list.dart';
 import '../../state/watch_history.dart';
 import '../../xtream/models.dart';
@@ -151,6 +152,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     final numbers = context.watch<ChannelNumbers>();
     final ratings = context.watch<RatingsService>();
     final genreIndex = context.watch<GenreIndex>();
+    final reminders = context.watch<Reminders>().upcoming;
     final app = context.read<AppState>();
 
     // One card per series: its most recent episode (entries are newest first).
@@ -265,6 +267,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           );
         }
 
+        if (reminders.isNotEmpty) rows.add(_remindersRow(context, reminders));
+
         if (later.isNotEmpty) {
           rows.add(
             _Row(
@@ -371,6 +375,105 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           ],
         );
       },
+    );
+  }
+
+  /// Programmes with "Recordármelo": channel, title and when. OK: watch it
+  /// if it is on, or take the reminder away.
+  Widget _remindersRow(BuildContext context, List<Reminder> list) {
+    final app = context.read<AppState>();
+    String hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    String day(DateTime t) {
+      final now = DateTime.now();
+      final d = DateTime(t.year, t.month, t.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+      return d == 0 ? 'Hoy' : (d == 1 ? 'Mañana' : '${t.day}/${t.month}');
+    }
+
+    return _Row(
+      title: 'Recordatorios',
+      icon: Icons.notifications_active_outlined,
+      height: 130,
+      children: [
+        for (final r in list)
+          SizedBox(
+            width: 300,
+            child: FocusableCard(
+              onFocusChange: (f) {
+                if (f) {
+                  _show(
+                    HeroData(
+                      key: 'rem:${r.key}',
+                      title: r.title,
+                      meta: '${r.channel.name} · ${day(r.start)} ${hm(r.start)}',
+                      poster: r.channel.logo,
+                    ),
+                  );
+                }
+              },
+              onTap: () {
+                if (!r.start.isAfter(DateTime.now())) {
+                  openPlayer(context, livePlaylist(app.client!, app.settings, [r.channel]), 0);
+                  return;
+                }
+                showDialog<void>(
+                  context: context,
+                  builder: (dialog) => AlertDialog(
+                    title: Text(r.title),
+                    content: Text('${r.channel.name} · ${day(r.start)} ${hm(r.start)}–${hm(r.end)}'),
+                    actions: [
+                      TextButton(
+                        onPressed: () {
+                          context.read<Reminders>().remove(r);
+                          Navigator.pop(dialog);
+                        },
+                        child: const Text('Quitar el aviso'),
+                      ),
+                      FilledButton(
+                        autofocus: true,
+                        onPressed: () => Navigator.pop(dialog),
+                        child: const Text('Cerrar'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 64,
+                      height: 44,
+                      child: NetImage(r.channel.logo, fit: BoxFit.contain, cacheWidth: 128),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${day(r.start)} ${hm(r.start)} · ${r.channel.name}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.primary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
