@@ -34,13 +34,33 @@ class _SubtitleSearchPanelState extends State<SubtitleSearchPanel> {
   String? _downloading;
   SearchOutcome? _outcome;
 
+  /// Where the remote goes when a search ends: the first result, or the
+  /// Buscar button when there is none (the button was disabled while
+  /// searching, so the focus was lost and the next arrow went nowhere).
+  final _firstResult = FocusNode(debugLabel: 'first-subtitle');
+  final _searchButton = FocusNode(debugLabel: 'subtitle-search');
+  final _list = ScrollController();
+
+  @override
+  void dispose() {
+    _firstResult.dispose();
+    _searchButton.dispose();
+    _list.dispose();
+    _title.dispose();
+    _season.dispose();
+    _episode.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
     _search();
   }
 
-  Future<void> _search() async {
+  /// [moveFocus] false keeps the focus where it is (the language switch).
+  Future<void> _search({bool moveFocus = true}) async {
+    if (_loading) return;
     setState(() {
       _loading = true;
       _outcome = null;
@@ -72,6 +92,14 @@ class _SubtitleSearchPanelState extends State<SubtitleSearchPanel> {
       setState(() {
         _outcome = out;
         _loading = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_list.hasClients) _list.jumpTo(0);
+        final f = FocusManager.instance.primaryFocus;
+        final lost = f == null || f.context == null || !f.canRequestFocus || f is FocusScopeNode;
+        if (!moveFocus && !lost) return;
+        (out.results.isNotEmpty ? _firstResult : _searchButton).requestFocus();
       });
     }
   }
@@ -126,13 +154,17 @@ class _SubtitleSearchPanelState extends State<SubtitleSearchPanel> {
           value: _allLanguages,
           onChanged: (v) {
             setState(() => _allLanguages = v);
-            _search();
+            _search(moveFocus: false);
           },
         ),
+        // Never disabled: a disabled button drops the remote's focus.
         FilledButton.icon(
-          onPressed: _loading ? null : _search,
-          icon: const Icon(Icons.search),
-          label: const Text('Buscar'),
+          focusNode: _searchButton,
+          onPressed: _search,
+          icon: _loading
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.search),
+          label: Text(_loading ? 'Buscando…' : 'Buscar'),
         ),
         const SizedBox(height: 8),
         if (_loading)
@@ -148,11 +180,12 @@ class _SubtitleSearchPanelState extends State<SubtitleSearchPanel> {
         if (out != null)
           Expanded(
             child: ListView.builder(
+              controller: _list,
               itemCount: out.results.length,
               itemBuilder: (context, i) {
                 final r = out.results[i];
                 return ListTile(
-                  autofocus: i == 0,
+                  focusNode: i == 0 ? _firstResult : null,
                   visualDensity: VisualDensity.compact,
                   leading: _downloading == r.ref
                       ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))

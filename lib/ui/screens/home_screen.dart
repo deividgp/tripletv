@@ -11,10 +11,12 @@ import '../../state/app_state.dart';
 import '../../state/category_pins.dart';
 import '../../state/channel_numbers.dart';
 import '../../state/content_filter.dart';
+import '../../state/epg_service.dart';
 import '../../state/my_list.dart';
 import '../../xtream/models.dart';
 import '../catalog.dart';
 import '../widgets/browse_pane.dart';
+import '../widgets/focusable.dart';
 import '../widgets/update_dialog.dart';
 import 'content_filter_screen.dart';
 import 'guide_screen.dart';
@@ -123,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final ctx = _contentKey.currentContext;
       if (ctx == null) return null;
       final scope = FocusScope.of(ctx);
-      final target = scope.focusedChild ?? scope.traversalDescendants.where((n) => n.canRequestFocus).firstOrNull;
+      final target = scope.focusedChild ?? startFocusIn(scope);
       target?.requestFocus();
       return target == null ? null : KeyEventResult.handled;
     }
@@ -181,6 +183,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final filter = context.watch<ContentFilter>();
     final v = filter.version; // reload the lists when filters change
     final pins = context.read<CategoryPins>();
+    final epg = context.read<EpgService>();
 
     final livePinned = [
       PinnedCategory<LiveChannel>('★ Favoritos', () => myList.favoriteChannels, myList),
@@ -192,13 +195,26 @@ class _HomeScreenState extends State<HomeScreen> {
       return BrowsePane<LiveChannel>(
         key: ValueKey('${guide ? 'guide' : 'live'}$v'),
         grid: false,
-        loadCategories: () async => filter.categories(CatalogKind.live, await client.liveCategories()),
-        loadItems: (id) async => await filter.itemsAsync(
-          CatalogKind.live,
-          await client.liveChannels(id),
-          (c) => c.name,
-          (c) => c.categoryId,
-        ),
+        // The guide lists only what has a programme guide (its own or a twin
+        // channel's): the rest is in Directo.
+        loadCategories: () async {
+          final cats = filter.categories(CatalogKind.live, await client.liveCategories());
+          if (!guide) return cats;
+          await epg.loadSources();
+          if (!epg.sourcesReady) return cats;
+          return cats.where((c) => epg.guideCategories.contains(c.id)).toList();
+        },
+        loadItems: (id) async {
+          final items = await filter.itemsAsync(
+            CatalogKind.live,
+            await client.liveChannels(id),
+            (c) => c.name,
+            (c) => c.categoryId,
+          );
+          if (!guide) return items;
+          await epg.loadSources();
+          return items.where((c) => epg.mayHaveGuide(c.id) != false).toList();
+        },
         onManageCategories: guide ? null : () => manageCategories(context, CatalogKind.live, client.liveCategories),
         pins: pins,
         kind: CatalogKind.live,
@@ -243,9 +259,12 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Row(
                   children: [
-                    // Scrollable so every section fits on a TV screen.
+                    // Shrinks to fit when the screen is shorter than the menu (it used to
+                    // scroll, and on some TVs the last entries showed cut off).
                     LayoutBuilder(
-                      builder: (context, c) => SingleChildScrollView(
+                      builder: (context, c) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.topCenter,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(minHeight: c.maxHeight),
                           child: IntrinsicHeight(

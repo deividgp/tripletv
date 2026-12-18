@@ -159,3 +159,28 @@ class ErrorView extends StatelessWidget {
     ),
   );
 }
+
+/// Where the remote starts in [scope] when nothing there has the focus yet:
+/// the row or card closest to the top left (the side menu's side). The first one in the tree
+/// could be a button on the far right (Historial's "Vaciar historial",
+/// one OK away from wiping it).
+FocusNode? startFocusIn(FocusScopeNode scope) {
+  final screen = scope.rect;
+  FocusNode? best;
+  (int, double)? bestKey;
+  // Rows and cards first (what is inside a list or grid), buttons only
+  // when there is nothing else.
+  final all = scope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal && n.context != null);
+  final inLists = all.where((n) => Scrollable.maybeOf(n.context!) != null).toList();
+  for (final n in inLists.isEmpty ? all : inLists) {
+    final r = n.rect;
+    if (r.isEmpty || !r.overlaps(screen)) continue;
+    // Columns of 120 px: anything in the leftmost column wins, then the highest.
+    final key = ((r.left - screen.left) ~/ 120, r.top);
+    if (bestKey == null || key.$1 < bestKey.$1 || (key.$1 == bestKey.$1 && key.$2 < bestKey.$2)) {
+      best = n;
+      bestKey = key;
+    }
+  }
+  return best ?? scope.traversalDescendants.where((n) => n.canRequestFocus).firstOrNull;
+}

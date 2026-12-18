@@ -27,6 +27,8 @@ import '../stremio/sources_dialog.dart';
 import '../stremio/stremio.dart';
 import 'android_video_surface.dart';
 import 'play_item.dart';
+import 'subtitle_style.dart';
+import '../ui/screens/subtitle_style_screen.dart';
 import 'subtitle_search_panel.dart';
 
 /// The standard frame rate closest to a measured one (within 2 %), or null.
@@ -217,7 +219,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final audioChanged = t.audio.id != _track.audio.id;
         setState(() => _track = t);
         if (audioChanged) _channels = null;
+        _readSid();
       }),
+      // A downloaded file is reported with its URI as id, the list has it by number.
+      _player.stream.tracks.listen((_) => _readSid()),
       _player.stream.playing.listen((p) {
         setState(() => _playing = p);
         if (p) _scheduleAutoSubs();
@@ -958,6 +963,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _textMark = null;
   });
 
+  /// mpv's number for the subtitle shown ("no" when off).
+  String? _sid;
+
+  Future<void> _readSid() async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return;
+    try {
+      final sid = await native.getProperty('sid');
+      if (mounted && sid != _sid) setState(() => _sid = sid);
+    } catch (_) {}
+  }
+
+  bool _isCurrentSub(SubtitleTrack t) => t.id == _track.subtitle.id || (_sid != null && t.id == _sid);
+
   Iterable<AudioTrack> get _realAudio => _tracks.audio.where((t) => t.id != 'auto' && t.id != 'no');
   Iterable<SubtitleTrack> get _realSubtitles => _tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no');
 
@@ -977,12 +996,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if ((lift - _subLift).abs() < 1) return;
     // Also places the skip and next-episode cards above the controls.
     setState(() => _subLift = lift);
-    if (!Platform.isAndroid) {
-      _videoKey.currentState?.setSubtitleViewPadding(
-        EdgeInsets.fromLTRB(16, 0, 16, 24 + lift),
-        duration: const Duration(milliseconds: 180),
-      );
-    }
   }
 
   void _showBanner() {
@@ -1070,7 +1083,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pf = FocusManager.instance.primaryFocus;
       if (!mounted || (pf != null && pf != _panelScope && _panelScope.descendants.contains(pf))) return;
-      _panelScope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull?.requestFocus();
+      final rows = _panelScope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal);
+      // The track in use when there is one (Desactivados was taken first, one OK
+      // away from turning the subtitles off).
+      final current = rows.where((n) => n.context?.findAncestorWidgetOfExactType<_TrackTile>()?.selected == true);
+      (current.firstOrNull ?? rows.firstOrNull)?.requestFocus();
     });
   }
 
@@ -1247,24 +1264,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 fit: StackFit.expand,
                 children: [
                   if (Platform.isAndroid)
-                    AndroidVideoSurface(player: _player, subtitleLift: _subLift)
+                    AndroidVideoSurface(player: _player)
                   else
                     Video(
                       key: _videoKey,
                       controller: _video,
                       controls: NoVideoControls,
-                      subtitleViewConfiguration: const SubtitleViewConfiguration(
-                        style: TextStyle(
-                          fontSize: 50,
-                          color: Colors.white,
-                          height: 1.3,
-                          shadows: [
-                            Shadow(blurRadius: 6, color: Colors.black),
-                            Shadow(blurRadius: 2, color: Colors.black),
-                          ],
-                        ),
-                      ),
+                      // Drawn below by SubtitleOverlay, the same on every platform.
+                      subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false),
                     ),
+                  Selector<AppState, SubtitleStyle>(
+                    key: const ValueKey('subtitles'),
+                    selector: (_, a) => a.settings.subtitleStyle,
+                    builder: (_, style, _) => SubtitleOverlay(player: _player, style: style, lift: _subLift),
+                  ),
                   if (_cover) const ColoredBox(key: ValueKey('cover'), color: Colors.black),
                   // Keys keep every layer matched to its element when the ones before it come and go (the
                   // spinner flickers on every live buffering): unkeyed, the controls were rebuilt from
@@ -1746,8 +1759,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         body = ListView(
           children: [
             _TrackTile(
-              autofocus: _track.subtitle.id == 'no' || _track.subtitle.id == 'auto' && subs.isEmpty,
-              selected: _track.subtitle.id == 'no',
+              autofocus: !subs.any(_isCurrentSub) && (_track.subtitle.id == 'no' || subs.isEmpty),
+              selected: _track.subtitle.id == 'no' && !subs.any(_isCurrentSub),
               title: 'Desactivados',
               onTap: () {
                 _player.setSubtitleTrack(SubtitleTrack.no());
@@ -1757,8 +1770,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
             for (final (i, t) in subs.indexed)
               _TrackTile(
-                autofocus: t.id == _track.subtitle.id,
-                selected: t.id == _track.subtitle.id,
+                autofocus: _isCurrentSub(t),
+                selected: _isCurrentSub(t),
                 title: _describe(t.language, t.title, i),
                 subtitle: t.codec ?? (t.uri ? 'Externo' : null),
                 onTap: () {
@@ -1781,6 +1794,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
               leading: const Icon(Icons.folder_open),
               title: const Text('Cargar archivo…'),
               onTap: _loadLocalFile,
+            ),
+            ListTile(
+              leading: const Icon(Icons.format_size),
+              title: const Text('Aspecto…'),
+              subtitle: const Text('Tamaño, color, fondo y posición'),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubtitleStyleScreen())),
             ),
             ListTile(
               leading: const Icon(Icons.timer_outlined),

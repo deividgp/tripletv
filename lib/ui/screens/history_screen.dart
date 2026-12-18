@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../addons/addon.dart';
@@ -31,7 +32,7 @@ class HistoryScreen extends StatelessWidget {
     final history = context.watch<WatchHistory>();
     final entries = history.entries;
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(28, 24, 32, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -63,9 +64,19 @@ class HistoryScreen extends StatelessWidget {
             const Expanded(child: Center(child: Text('Aún no has visto nada en esta lista')))
           else
             Expanded(
-              child: ListView.builder(
-                itemCount: entries.length,
-                itemBuilder: (context, i) => _HistoryTile(entries[i], autofocus: i == 0),
+              // → on a row did nothing useful and landed on "Vaciar historial",
+              // one OK away from wiping it: it stays put. The button is still
+              // there with ↑ from the first row.
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: (_, e) => e.logicalKey == LogicalKeyboardKey.arrowRight && e is! KeyUpEvent
+                    ? KeyEventResult.handled
+                    : KeyEventResult.ignored,
+                child: ListView.builder(
+                  itemCount: entries.length,
+                  itemBuilder: (context, i) => _HistoryTile(entries[i], autofocus: i == 0),
+                ),
               ),
             ),
         ],

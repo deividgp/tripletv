@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
@@ -22,6 +23,7 @@ import 'state/watch_history.dart';
 import 'ui/screens/home_screen.dart';
 import 'ui/screens/profiles_screen.dart';
 import 'ui/widgets/brand.dart';
+import 'ui/widgets/focusable.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,11 +101,15 @@ class TripleTvApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(scheme),
       // Space background behind every screen (the player paints its own black).
-      builder: (context, child) => UiScale(
-        child: FocusRescue(
-          child: Selector<AppState, String>(
-            selector: (_, s) => s.settings.background,
-            builder: (_, bg, _) => SpaceBackground(styleId: bg, child: child),
+      builder: (context, child) => Selector<AppState, int>(
+        selector: (_, s) => s.settings.screenMargin,
+        builder: (_, margin, _) => UiScale(
+          margin: margin / 100,
+          child: FocusRescue(
+            child: Selector<AppState, String>(
+              selector: (_, s) => s.settings.background,
+              builder: (_, bg, _) => SpaceBackground(styleId: bg, child: child),
+            ),
           ),
         ),
       ),
@@ -165,9 +171,54 @@ ThemeData buildTheme(ColorScheme scheme) {
 /// If the focused widget disappears (a list reloads, a dialog closes...), the
 /// focus can end up on nothing and the remote stops responding. The next arrow
 /// or OK press then puts it back on the first focusable control of the screen.
-class FocusRescue extends StatelessWidget {
+class FocusRescue extends StatefulWidget {
   final Widget child;
   const FocusRescue({super.key, required this.child});
+
+  @override
+  State<FocusRescue> createState() => _FocusRescueState();
+}
+
+class _FocusRescueState extends State<FocusRescue> {
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_onFocusChange);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_onFocusChange);
+    super.dispose();
+  }
+
+  /// Moving up a list, Flutter scrolls just enough to show the focused row, so
+  /// a title or header above the first row never came back into view. When
+  /// the focused item fits on screen with the list at its very top, go to
+  /// the top, header included.
+  void _onFocusChange() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!ctx.mounted) return;
+      final scrollable = Scrollable.maybeOf(ctx, axis: Axis.vertical);
+      final ro = ctx.findRenderObject();
+      if (scrollable == null || ro == null || !ro.attached) return;
+      final pos = scrollable.position;
+      if (!pos.hasPixels || pos.pixels <= pos.minScrollExtent + 0.5) return;
+      // The vertical one (a card in a horizontal row sits in two viewports).
+      var viewport = RenderAbstractViewport.maybeOf(ro);
+      while (viewport is RenderViewportBase && viewport.axis != Axis.vertical) {
+        viewport = RenderAbstractViewport.maybeOf(viewport.parent);
+      }
+      if (viewport == null) return;
+      // The scroll offset that puts the item at the bottom edge: at or below
+      // the start, it is fully visible with the list at the top.
+      final atBottom = viewport.getOffsetToReveal(ro, 1.0).offset;
+      if (atBottom > pos.minScrollExtent + 1) return;
+      pos.animateTo(pos.minScrollExtent, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+    });
+  }
 
   static final _keys = {
     LogicalKeyboardKey.arrowUp,
@@ -195,49 +246,72 @@ class FocusRescue extends StatelessWidget {
       final lost = f == null || f is FocusScopeNode || !f.canRequestFocus || f.context == null;
       if (!lost) return KeyEventResult.ignored;
       final scope = f is FocusScopeNode ? f : FocusManager.instance.rootScope;
-      final target = scope.traversalDescendants.where((n) => n.canRequestFocus && !n.skipTraversal).firstOrNull;
+      final target = startFocusIn(scope);
       if (target == null) return KeyEventResult.ignored;
       target.requestFocus();
       return KeyEventResult.handled;
     },
-    child: child,
+    child: widget.child,
   );
 }
 
-/// TVs report a small logical screen (a 1080p Android TV is 960x540 dp), so a
-/// layout made for desktop windows comes out huge and the side menu does not
-/// fit. Below 1200 dp wide, lay the UI out at 1280 dp and scale it to fill the
-/// screen; desktops are left untouched.
+/// TVs report all kinds of logical screens: a 1080p Shield is 960x540 dp,
+/// other TVs 1280x720 or even 1920x1080 (density 1), where everything came
+/// out tiny. On Android the UI is always laid out 1280 dp wide and scaled to
+/// fill the screen, so it looks the same on every TV. Desktops are scaled
+/// only below 1200 dp (a small window).
+///
+/// [margin] shrinks the whole picture by that share on every side, for TVs
+/// that crop the edges (overscan).
 class UiScale extends StatelessWidget {
   final Widget child;
-  const UiScale({super.key, required this.child});
+  final double margin;
+  const UiScale({super.key, required this.child, this.margin = 0});
 
   static const _target = 1280.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      final w = c.maxWidth;
-      if (!c.hasBoundedWidth || !c.hasBoundedHeight || w >= 1200 || w <= 0) return child;
-      final s = w / _target;
-      final h = c.maxHeight / s;
+      if (!c.hasBoundedWidth || !c.hasBoundedHeight || c.maxWidth <= 0 || c.maxHeight <= 0) return child;
+      final mx = c.maxWidth * margin, my = c.maxHeight * margin;
+      final w = c.maxWidth - 2 * mx, fullH = c.maxHeight - 2 * my;
+      final scaled = Platform.isAndroid ? (w - _target).abs() > 1 : w < 1200;
       final mq = MediaQuery.of(context);
-      return FittedBox(
-        fit: BoxFit.fill,
-        alignment: Alignment.topLeft,
-        child: SizedBox(
-          width: _target,
-          height: h,
-          child: MediaQuery(
-            data: mq.copyWith(
-              size: Size(_target, h),
-              devicePixelRatio: mq.devicePixelRatio * s,
-              padding: mq.padding / s,
-              viewPadding: mq.viewPadding / s,
-              viewInsets: mq.viewInsets / s,
+      Widget out = child;
+      if (scaled) {
+        final s = w / _target;
+        final h = fullH / s;
+        out = FittedBox(
+          fit: BoxFit.fill,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: _target,
+            height: h,
+            child: MediaQuery(
+              data: mq.copyWith(
+                size: Size(_target, h),
+                devicePixelRatio: mq.devicePixelRatio * s,
+                padding: mq.padding / s,
+                viewPadding: mq.viewPadding / s,
+                viewInsets: mq.viewInsets / s,
+              ),
+              child: child,
             ),
-            child: child,
           ),
+        );
+      } else if (margin > 0) {
+        out = MediaQuery(
+          data: mq.copyWith(size: Size(w, fullH)),
+          child: child,
+        );
+      }
+      if (margin <= 0) return out;
+      return ColoredBox(
+        color: Colors.black,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: mx, vertical: my),
+          child: out,
         ),
       );
     },

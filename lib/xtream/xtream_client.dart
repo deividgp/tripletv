@@ -149,8 +149,8 @@ class XtreamClient {
     }
   }
 
-  Future<List<int>> _fetchOnce(Map<String, String> params) async {
-    final uri = Uri.parse('$_base/player_api.php')
+  Future<List<int>> _fetchOnce(Map<String, String> params, {String? base}) async {
+    final uri = Uri.parse('${base ?? _base}/player_api.php')
         .replace(queryParameters: {'username': profile.username, 'password': profile.password, ...params});
     final http.Response res;
     try {
@@ -259,6 +259,10 @@ class XtreamClient {
   Future<Map<String, dynamic>> authenticate() async {
     final j = asMap(await _get({}));
     final user = asMap(j['user_info']);
+    // The login answer has the server clock: no separate request for the
+    // guide's time zone (that one failed on some mirrors and blocked the guide).
+    final offset = utcOffsetOf(asMap(j['server_info']));
+    if (offset != null) _offset = Future.value(offset);
     if (asInt(user['auth']) != 1) {
       throw XtreamException('Usuario o contraseña incorrectos');
     }
@@ -301,16 +305,64 @@ class XtreamClient {
 
   /// Current and next programmes of a channel.
   Future<List<EpgProgram>> shortEpg(int streamId, {int limit = 4}) async {
-    final offset = await serverUtcOffset();
-    final j = await _get({'action': 'get_short_epg', 'stream_id': '$streamId', 'limit': '$limit'});
+    // Both at once: the clock (usually known already) never delays the listing.
+    final (offset, j) = await (
+      serverUtcOffset(),
+      _getGuide({'action': 'get_short_epg', 'stream_id': '$streamId', 'limit': '$limit'}),
+    ).wait;
     return EpgProgram.listFrom(asMap(j)['epg_listings'], serverOffset: offset);
   }
 
   /// The whole programme listing the panel has for a channel (usually a few days).
   Future<List<EpgProgram>> fullEpg(int streamId) async {
-    final offset = await serverUtcOffset();
-    final j = await _get({'action': 'get_simple_data_table', 'stream_id': '$streamId'});
+    final (offset, j) = await (
+      serverUtcOffset(),
+      _getGuide({'action': 'get_simple_data_table', 'stream_id': '$streamId'}),
+    ).wait;
     return EpgProgram.listFrom(asMap(j)['epg_listings'], serverOffset: offset);
+  }
+
+  /// The address that answers the guide, when the one in use does not.
+  String? _guideBase;
+  Future<String?>? _guideSearch;
+  DateTime? _guideSearchFailed;
+
+  /// Guide requests: some mirrors serve the lists and the streams but answer
+  /// the guide with an error (HTTP 500), so every channel showed no guide.
+  /// Then the panel's other addresses are asked and the first that answers
+  /// the guide is kept for it.
+  Future<dynamic> _getGuide(Map<String, String> params) async {
+    final known = _guideBase;
+    if (known != null) {
+      try {
+        return _decode(await _fetchOnce(params, base: known));
+      } on XtreamException {
+        _guideBase = null;
+      }
+    }
+    try {
+      return _decode(await _fetchOnce(params));
+    } on XtreamException catch (e) {
+      final failedAt = _guideSearchFailed;
+      if (profile.bases.length < 2 || (failedAt != null && DateTime.now().difference(failedAt).inMinutes < 10)) {
+        rethrow;
+      }
+      final other = await (_guideSearch ??= _findGuideBase(params).whenComplete(() => _guideSearch = null));
+      if (other == null) throw e;
+      return _decode(await _fetchOnce(params, base: other));
+    }
+  }
+
+  Future<String?> _findGuideBase(Map<String, String> params) async {
+    for (final b in profile.bases.where((b) => b != _base)) {
+      try {
+        final j = _decode(await _fetchOnce(params, base: b));
+        if (j is Map && j.containsKey('epg_listings')) return _guideBase = b;
+      } catch (_) {}
+    }
+    // None answers: not asked again on every channel for a while.
+    _guideSearchFailed = DateTime.now();
+    return null;
   }
 
   Future<Duration?>? _offset;
@@ -325,13 +377,15 @@ class XtreamClient {
       try {
         final uri = Uri.parse('$b/player_api.php')
             .replace(queryParameters: {'username': profile.username, 'password': profile.password});
-        final res = await _http.get(uri, headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 12));
+        final res = await _http.get(uri, headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 8));
         if (res.statusCode != 200) continue;
         final o = utcOffsetOf(asMap(asMap(jsonDecode(utf8.decode(res.bodyBytes)))['server_info']));
         if (o != null) return o;
       } catch (_) {}
     }
-    _offset = null; // try again next time
+    // Unknown: the guide uses the listings' timestamps. Asked again in ten
+    // minutes, not on every listing (each one waited for every mirror).
+    Timer(const Duration(minutes: 10), () => _offset = null);
     return null;
   }();
 

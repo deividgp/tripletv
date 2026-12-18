@@ -40,7 +40,7 @@ class _MyListScreenState extends State<MyListScreen> {
     final liveItems = items.where((s) => s.channel != null).map((s) => s.channel!).toList();
 
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(28, 24, 32, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
