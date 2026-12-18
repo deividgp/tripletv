@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../addons/addon_manager.dart';
+import '../../core/voice.dart';
 import '../../state/app_state.dart';
 import '../../state/content_filter.dart';
 import '../../stremio/catalogs.dart';
@@ -34,7 +35,10 @@ Future<void> searchEverywhere(BuildContext context, String query) => Navigator.p
 class SearchScreen extends StatefulWidget {
   /// Typed in from the start; the first result gets the focus.
   final String? initialQuery;
-  const SearchScreen({super.key, this.initialQuery});
+
+  /// Starts listening right away (the remote's search/microphone key).
+  final bool listenOnOpen;
+  const SearchScreen({super.key, this.initialQuery, this.listenOnOpen = false});
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -84,9 +88,25 @@ class _SearchScreenState extends State<SearchScreen> {
     _debounce = Timer(Duration(milliseconds: _scope == SearchScope.sources ? 600 : 200), _run);
   }
 
+  bool _voice = false;
+
+  /// Speak instead of typing: what is recognised is searched at once.
+  Future<void> _listen() async {
+    final t = await Voice.listen();
+    if (t == null || !mounted) return;
+    _query.text = t;
+    _query.selection = TextSelection.collapsed(offset: t.length);
+    _run();
+  }
+
   @override
   void initState() {
     super.initState();
+    Voice.available().then((v) {
+      if (!mounted) return;
+      setState(() => _voice = v);
+      if (v && widget.listenOnOpen) _listen();
+    });
     // Build the indexes while the user types the first letters.
     context.read<CatalogIndex>().warm();
     _loadCategories();
@@ -214,6 +234,10 @@ class _SearchScreenState extends State<SearchScreen> {
                   onSubmitted: (_) => _run(),
                 ),
               ),
+              if (_voice) ...[
+                const SizedBox(width: 10),
+                IconButton.outlined(tooltip: 'Buscar con la voz', icon: const Icon(Icons.mic), onPressed: _listen),
+              ],
               const SizedBox(width: 16),
               SegmentedButton<SearchScope>(
                 segments: [

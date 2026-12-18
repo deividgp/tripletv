@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import androidx.core.content.FileProvider
 import java.io.File
 import android.os.Handler
@@ -27,6 +28,10 @@ import io.flutter.plugin.platform.PlatformViewFactory
 
 class MainActivity : FlutterActivity() {
     private var links: MethodChannel? = null
+
+    companion object {
+        private const val VOICE_REQUEST = 4711
+    }
     private var pendingLink: String? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -52,6 +57,17 @@ class MainActivity : FlutterActivity() {
                     "refreshRate" -> result.success(currentRefreshRate())
                     // Where Android extracted libtvtunnel.so (the VPN tunnel binary).
                     "nativeLibraryDir" -> result.success(applicationInfo.nativeLibraryDir)
+                    else -> result.notImplemented()
+                }
+            }
+        // Voice search: the system's speech recognizer (Google's on the Shield).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tripletv/voice")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "available" -> result.success(
+                        packageManager.queryIntentActivities(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isNotEmpty(),
+                    )
+                    "listen" -> listen(call.arguments as? String, result)
                     else -> result.notImplemented()
                 }
             }
@@ -81,6 +97,39 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private var voiceResult: MethodChannel.Result? = null
+
+    /** Asks the speech recognizer for one phrase; the text (or null) goes back. */
+    private fun listen(prompt: String?, result: MethodChannel.Result) {
+        voiceResult?.success(null)
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (prompt != null) putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+        }
+        try {
+            voiceResult = result
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, VOICE_REQUEST)
+        } catch (e: ActivityNotFoundException) {
+            voiceResult = null
+            result.success(null)
+        }
+    }
+
+    @Deprecated("Activity result API is not available in FlutterActivity")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != VOICE_REQUEST) return
+        val text = if (resultCode == Activity.RESULT_OK) {
+            data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        } else null
+        voiceResult?.success(text)
+        voiceResult = null
     }
 
     /**

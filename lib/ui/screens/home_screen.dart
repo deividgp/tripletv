@@ -61,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<(HomeTab, IconData, String)> _dests = _visibleDestinations(false);
   int _railIndex(HomeTab t) => _dests.indexWhere((d) => d.$1 == t);
   DateTime? _lastBack;
+  int _voiceRequest = 0;
   String _numBuf = '';
   Timer? _numTimer;
   final _railNode = FocusNode(debugLabel: 'rail', skipTraversal: true, canRequestFocus: false);
@@ -145,6 +146,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    // The remote's search (microphone) key, when it reaches the app: voice search.
+    if (e is KeyDownEvent &&
+        (e.logicalKey == LogicalKeyboardKey.browserSearch || e.logicalKey == LogicalKeyboardKey.microphoneToggle)) {
+      setState(() {
+        _tab = HomeTab.search;
+        _voiceRequest++;
+      });
+      return KeyEventResult.handled;
+    }
     final rail = _railKeys(e);
     if (rail != null) return rail;
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
@@ -236,7 +246,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // Keyed by the filters: changing them rebuilds the rows (they kept
       // showing what had just been hidden until the app restarted).
       HomeTab.feed => HomeFeedScreen(key: ValueKey('feed$v')),
-      HomeTab.search => const SearchScreen(),
+      HomeTab.search => SearchScreen(key: ValueKey('search$_voiceRequest'), listenOnOpen: _voiceRequest > 0),
       HomeTab.live => livePane(guide: false),
       HomeTab.guide => livePane(guide: true),
       HomeTab.movies => moviesBrowser(context, key: ValueKey('vod$v')),
