@@ -19,6 +19,7 @@ import 'state/category_pins.dart';
 import 'state/channel_numbers.dart';
 import 'state/epg_service.dart';
 import 'state/genre_index.dart';
+import 'state/progress_sync.dart';
 import 'state/reminders.dart';
 import 'ui/reminder_notice.dart';
 import 'state/content_filter.dart';
@@ -53,6 +54,7 @@ Future<void> main() async {
   final history = WatchHistory();
   await history.load();
   TvHome.start(history);
+  final progressSync = ProgressSync(prefs, history, () => app.settings.userAgent);
   final myList = MyList();
   await myList.load();
   final filter = ContentFilter(prefs);
@@ -94,6 +96,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: epg),
         ChangeNotifierProvider.value(value: genres),
         ChangeNotifierProvider.value(value: reminders),
+        ChangeNotifierProvider.value(value: progressSync),
       ],
       child: const TripleTvApp(),
     ),

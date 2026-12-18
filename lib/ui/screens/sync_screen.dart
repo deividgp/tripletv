@@ -13,6 +13,7 @@ import '../../state/backup.dart';
 import '../../state/channel_numbers.dart';
 import '../../state/content_filter.dart';
 import '../../state/my_list.dart';
+import '../../state/progress_sync.dart';
 import '../../state/watch_history.dart';
 import '../widgets/settings_kit.dart';
 import '../widgets/tv_text_field.dart';
@@ -116,6 +117,7 @@ class _SyncScreenState extends State<SyncScreen> {
     final filter = context.read<ContentFilter>();
     final addons = context.read<AddonManager>();
     final numbers = context.read<ChannelNumbers>();
+    final progressSync = context.read<ProgressSync>();
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final report = await b.restore(app.prefs);
@@ -124,6 +126,8 @@ class _SyncScreenState extends State<SyncScreen> {
     await Future.wait([history.load(), myList.load(), ratings.load(), addons.load()]);
     filter.reload();
     numbers.reload();
+    // The other device's sync key came with the settings: linked.
+    progressSync.reload();
     Vpn.instance.reload(app.settings.vpnMode).ignore();
     app.dropConnection();
     nav.popUntil((r) => r.isFirst);
@@ -160,6 +164,32 @@ class _SyncScreenState extends State<SyncScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
+          const SettingsSection('Progreso compartido'),
+          Builder(
+            builder: (context) {
+              final sync = context.watch<ProgressSync>();
+              String hm(DateTime t) => '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+              return SwitchListTile(
+                secondary: const Icon(Icons.devices),
+                title: const Text('Seguir en un aparato lo que dejaste a medias en otro'),
+                subtitle: Text(
+                  !sync.enabled
+                      ? 'Al activarlo, pasa tus datos al otro aparato con el código de abajo: así quedan vinculados.'
+                      : sync.error ??
+                            (sync.lastReceived == null
+                                ? 'Activado. Pasa tus datos con el código a los otros aparatos para vincularlos.'
+                                : 'Activado · comprobado a las ${hm(sync.lastReceived!)}'
+                                      '${sync.received > 0 ? ' · ${sync.received} recibidos' : ''}'),
+                ),
+                value: sync.enabled,
+                onChanged: sync.setEnabled,
+              );
+            },
+          ),
+          const SettingsNote(
+            'Cada avance viaja cifrado (AES-256) con una clave que solo tienen tus aparatos, por el mismo servidor '
+            'público (ntfy.sh), que guarda los mensajes 12 horas. Los canales en directo no se comparten.',
+          ),
           const SettingsSection('Con código'),
           const SettingsNote(
             'Va cifrado (AES-256) con una clave que sale del propio código: el servidor intermedio (ntfy.sh, público y '

@@ -111,6 +111,21 @@ class WatchHistory extends ChangeNotifier {
       _entries.values.where((e) => e.profileId == profileId).toList()
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
+  /// Told of every progress saved here (not of what [mergeRemote] brings),
+  /// to share it with the other devices (ProgressSync).
+  void Function(HistoryEntry e)? onLocalChange;
+
+  /// An entry from another device: kept when it is newer than ours.
+  bool mergeRemote(HistoryEntry e) {
+    final key = '${e.profileId}|${e.item.id}';
+    final mine = _entries[key];
+    if (mine != null && !mine.updatedAt.isBefore(e.updatedAt)) return false;
+    _entries[key] = e;
+    notifyListeners();
+    _scheduleSave();
+    return true;
+  }
+
   void record(PlayItem item, Duration position, Duration duration, {bool completed = false}) {
     final p = profileId;
     if (p == null) return;
@@ -132,6 +147,7 @@ class WatchHistory extends ChangeNotifier {
     }
     notifyListeners();
     _scheduleSave();
+    onLocalChange?.call(_entries[key]!);
   }
 
   /// Manual "mark as watched / not watched".
@@ -148,6 +164,7 @@ class WatchHistory extends ChangeNotifier {
     );
     notifyListeners();
     _scheduleSave();
+    onLocalChange?.call(_entries['$p|${item.id}']!);
   }
 
   void remove(String itemId) {
