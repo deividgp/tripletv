@@ -37,16 +37,21 @@ reemplazando el archivo.
 ## Funciones
 
 - Varias listas Xtream (servidor, usuario, contraseña) con reconexión automática a la última.
-- **Inicio «Para ti»**: seguir viendo, canales favoritos y «Mis números», ver luego, mejor valoradas en IMDb y novedades.
+- **Inicio «Para ti»**: arriba, un **banner con la imagen grande del título enfocado** (año, géneros, duración, nota y sinopsis); debajo, seguir viendo, canales favoritos y «Mis números», recordatorios, ver luego, mejor valoradas en IMDb, novedades y **filas inteligentes**: según la hora (terror y suspense por la noche, en familia el fin de semana), tus géneros más frecuentes y «de una sentada» (menos de 90 minutos).
+- **Pantalla de inicio de Android TV**: un canal **«TripleTV: Seguir viendo»** con lo que dejaste a medias (y la fila del sistema en otros launchers); al elegirlo se abre TripleTV en ese título.
+- **Progreso compartido entre aparatos** (**Ajustes → Copia y sincronización**): lo que dejas a medias en la tele se reanuda en el PC en el mismo minuto, y al revés. Va cifrado (AES-256) con una clave que solo tienen tus aparatos y se vincula al pasar los datos con el código.
 - **Guía de programación** (EPG de Xtream):
   - en **Directo**, los canales con guía llevan la etiqueta **GUÍA** y lo que emiten ahora con su progreso;
   - la sección **Guía** es una rejilla de horarios con solo las categorías y canales que tienen guía;
   - al cambiar de canal, un **resumen al estilo de la tele por cable** (número, logo, hora, lo que se emite con horario, progreso, tiempo restante y sinopsis, y lo siguiente); la tecla **Info** del mando lo vuelve a mostrar;
   - los canales sin guía propia usan la de un **canal gemelo del mismo país** («ES: LA 1 HD» la de «M+: LA 1»), nunca la de otro país con otra programación;
+  - **«Recordármelo»** en los programas que aún no han empezado: una campana en la guía, una fila en Inicio y, un minuto antes, un aviso con «Ver ahora» (con TripleTV abierta);
   - horas en la zona horaria del servidor (algunos paneles dan las marcas de tiempo desplazadas);
   - si una dirección de la lista no da la guía (hay espejos que responden con error), se pide a las otras.
 - **Mis números**: asigna canales a números y ve directo a ellos tecleando el número; canal anterior.
 - Directo, Películas y Series con categorías, filtro de texto, fichas y temporadas/episodios.
+- **Géneros** en Películas y Series: una fila de géneros con cuántos hay de cada uno; al elegir uno se quedan encendidos sus pósters y se apagan los demás. Las tarjetas muestran año y género, y se pueden ver **agrupadas por año**.
+- **Vista ampliada**: con el foco unos segundos sobre una película o serie (o el ratón encima) se ve en grande con su sinopsis.
 - **Fichas** con botones compactos (el principal con texto, el resto iconos con su nombre debajo al enfocarlos):
   reproducir o reanudar, desde el principio, tráiler, otras fuentes, ver luego, favorito, visto y **buscar el título en todo el catálogo**;
   - **«En tu catálogo»**: las categorías donde está ese título (otro idioma, 4K…), con un clic a cada una;
@@ -55,7 +60,8 @@ reemplazando el archivo.
 - Portadas con **nota de IMDb** y año. Se puede ordenar por nota IMDb, por fecha de inclusión en la lista, por año de estreno o por nombre, y **filtrar por nota mínima**.
 - **Menú con pulsación larga** (mantener OK o clic derecho): ver, favoritos, asignar número, ocultar la categoría, quitar del historial, marcar episodios como vistos hasta ese.
 - **Buscador** global o por catálogo (Directo, Películas, Series), sin distinguir acentos, con la categoría de cada resultado.
-  Con Torrentio (u otro addon de fuentes) instalado, una pestaña **Torrentio** busca películas y series que no están en tu lista.
+  Una pestaña **Torrentio** busca películas y series que no están en tu lista (sin el addon instalado, explica cómo añadirlo).
+  En Android, **búsqueda por voz** con el botón del micrófono.
 - **Historial** con progreso: reanudar donde lo dejaste, marcas de visto/en curso en portadas y episodios, quitar elementos o vaciarlo.
 - **Mi lista**: *Ver luego* (las películas se quitan solas al terminarlas) y *Favoritos*; los canales favoritos salen como categoría propia en Directo.
 - **Filtros de contenido**: ocultar categorías a mano, por patrón (`AR*`, `*ADULT*`, `/regex/`), por alfabeto (árabe, cirílico…) o por prefijo de país detectado automáticamente.
@@ -79,15 +85,17 @@ reemplazando el archivo.
 - Reproductor:
   - pistas de **audio** del stream, con idiomas preferidos que se eligen solos;
   - **subtítulos** incrustados, cargar un archivo `.srt/.ass/.vtt`, escribir el retraso a mano y **sincronizar como en VLC** (botones *Audio escuchado* y *Texto visto*, o teclas H y J); los subtítulos **suben al mostrar los controles** para no quedar tapados;
-  - **aspecto de los subtítulos** (**Ajustes → Aspecto de los subtítulos**, o *Aspecto…* en el panel de subtítulos): tipografía (Manrope, Roboto, Open Sans, Atkinson Hyperlegible, Fira Sans estrecha, Noto Serif), tamaño, negrita, color, borde con grosor y color, sombra, fondo por línea o en recuadro con color y opacidad, y altura en la pantalla, con una muestra a escala que cambia al momento;
+  - **aspecto de los subtítulos** (**Ajustes → Aspecto de los subtítulos**, o *Aspecto…* en el panel de subtítulos del reproductor, que se ajusta viendo los subtítulos reales): tipografía (Manrope, Roboto, Open Sans, Atkinson Hyperlegible, Fira Sans estrecha, Noto Serif), tamaño, negrita, color, borde con grosor y color, sombra, fondo por línea o en recuadro con color y opacidad, y altura en la pantalla, con una muestra a escala que cambia al momento;
   - **saltar intro/créditos** (capítulos del archivo o intro marcada a mano una vez por serie);
   - botón **Volver** y, en Windows y Linux, **pantalla completa** (botón o doble clic);
   - **panel de información** del vídeo: códec, resolución, fps, frecuencia de la pantalla, decodificación por hardware, fotogramas perdidos, bitrate, audio y búfer;
   - **búsqueda de subtítulos en addons** a petición, desde el menú de subtítulos (no gasta cuota de las API si no la usas);
   - **salida de audio para equipos 2.0/2.1**: mezcla las pistas 5.1/7.1 a estéreo sin perder el canal central (la voz), con una opción de voz realzada y un *modo noche* que comprime el rango dinámico;
   - **reconexión automática** del directo y **siguiente episodio con cuenta atrás**;
+  - **lista de canales sin salir del directo** (← o el botón «Canales»), con lo que emite cada uno;
   - zapping (↑/↓ en directo); **barra de avance** a la que se entra con ↑: con ←/→ mueves un marcador que acelera si mantienes pulsado y salta una sola vez al soltar; ±10 s y paso al siguiente episodio al acabar;
-  - en Android TV, **frecuencia de la pantalla ajustada al vídeo** (23,976/25/50 Hz) para un movimiento fluido, y pausa al salir de la app;
+  - en Android TV, **frecuencia de la pantalla ajustada al vídeo** (23,976/25/50 Hz) para un movimiento fluido, que también se activa o desactiva desde *Información técnica* mientras ves algo; y pausa al salir de la app;
+  - si la cuenta ya está en uso en otro aparato (límite de conexiones del proveedor), lo dice así en vez de un error técnico;
   - subtítulos (y su retraso) guardados por título: al volver a verlo se cargan los mismos, sin buscar ni gastar cuota;
   - si dejaste algo a medias viéndolo **desde otra fuente** (Torrentio…), al reanudar te dice desde cuál y te deja elegir: la misma, la de tu lista IPTV u otra.
 - **Addons**:
