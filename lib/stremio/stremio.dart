@@ -173,7 +173,11 @@ class SourcesResult {
   final Map<String, String> errors; // addon name → problem
   final int asked;
   final String? missing; // why nothing could be asked (no IMDb id…)
-  const SourcesResult(this.sources, this.errors, this.asked, {this.missing});
+
+  /// Stremio type and IMDb id asked for ('movie', 'tt123').
+  final String? type;
+  final String? imdb;
+  const SourcesResult(this.sources, this.errors, this.asked, {this.missing, this.type, this.imdb});
 }
 
 extension StremioSources on AddonManager {
@@ -282,6 +286,6 @@ extension StremioSources on AddonManager {
       final dv = (a.dolbyVisionOnly ? 1 : 0).compareTo(b.dolbyVisionOnly ? 1 : 0);
       return dv != 0 ? dv : (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0);
     });
-    return SourcesResult(sources, errors, asked);
+    return SourcesResult(sources, errors, asked, type: sid.type, imdb: imdb);
   }
 }

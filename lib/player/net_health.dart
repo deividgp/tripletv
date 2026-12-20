@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Whether the connection keeps up with what is playing.
@@ -135,12 +137,16 @@ class LinkSpeeds {
   }
 
   /// Bits/s for [kind], if measured recently.
-  static Future<double?> get(String kind, {DateTime? now}) async {
+  static Future<double?> get(String kind, {DateTime? now}) async => (await entry(kind, now: now))?.bps;
+
+  /// Bits/s for [kind] and when it was measured, if recently.
+  static Future<({double bps, DateTime at})?> entry(String kind, {DateTime? now}) async {
     final e = (await _all())[kind];
     if (e is! Map) return null;
     final at = DateTime.fromMillisecondsSinceEpoch((e['at'] as num?)?.toInt() ?? 0);
-    if ((now ?? DateTime.now()).difference(at) > maxAge) return null;
-    return (e['bps'] as num?)?.toDouble();
+    final bps = (e['bps'] as num?)?.toDouble();
+    if (bps == null || (now ?? DateTime.now()).difference(at) > maxAge) return null;
+    return (bps: bps, at: at);
   }
 
   /// Keeps a new measurement, blended with the last one so one bad evening
@@ -155,5 +161,72 @@ class LinkSpeeds {
     };
     final p = await SharedPreferences.getInstance();
     await p.setString(_key, jsonEncode(all));
+  }
+}
+
+/// Bitrate of a file of [bytes] lasting [minutes], in bits/s.
+double fileBitrate(int bytes, int minutes) => bytes * 8 / (minutes * 60);
+
+/// Whether a file of that bitrate will play smoothly at [speed] (bits/s).
+NetVerdict predict({required double bitrate, required double speed}) {
+  if (bitrate <= 0 || speed <= 0) return NetVerdict.unknown;
+  final r = speed / bitrate;
+  if (r >= NetHealth.comfortable) return NetVerdict.ok;
+  return r >= 1.0 ? NetVerdict.tight : NetVerdict.short;
+}
+
+/// Downloads the start of [url] for about [time] and returns the speed in
+/// bits/s, leaving out the first moments (connection set-up, redirects and
+/// the burst some servers give at the start). Null when it could not tell.
+Future<double?> measureDownload(
+  String url, {
+  Map<String, String> headers = const {},
+  Duration time = const Duration(seconds: 5),
+  int maxBytes = 48 << 20,
+  http.Client? client,
+}) async {
+  final c = client ?? http.Client();
+  final done = Completer<double?>();
+  StreamSubscription<List<int>>? sub;
+  Timer? stop;
+  try {
+    final req = http.Request('GET', Uri.parse(url))..headers.addAll({...headers, 'Range': 'bytes=0-${maxBytes - 1}'});
+    final res = await c.send(req).timeout(const Duration(seconds: 15));
+    if (res.statusCode >= 400) return null;
+    final watch = Stopwatch();
+    var counted = 0;
+    var total = 0;
+    final warmUp = time ~/ 5;
+    double? finish() {
+      final secs = watch.elapsedMicroseconds / 1e6;
+      return secs < 0.5 || counted < (256 << 10) ? null : counted * 8 / secs;
+    }
+
+    final started = DateTime.now();
+    sub = res.stream.listen(
+      (chunk) {
+        total += chunk.length;
+        if (!watch.isRunning && DateTime.now().difference(started) >= warmUp) watch.start();
+        if (watch.isRunning) counted += chunk.length;
+        if (total >= maxBytes && !done.isCompleted) done.complete(finish());
+      },
+      onDone: () {
+        if (!done.isCompleted) done.complete(finish());
+      },
+      onError: (_) {
+        if (!done.isCompleted) done.complete(finish());
+      },
+      cancelOnError: true,
+    );
+    stop = Timer(time, () {
+      if (!done.isCompleted) done.complete(finish());
+    });
+    return await done.future;
+  } catch (_) {
+    return null;
+  } finally {
+    stop?.cancel();
+    unawaited(sub?.cancel());
+    if (client == null) c.close();
   }
 }

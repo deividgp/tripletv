@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tripletv/player/net_health.dart';
 
@@ -63,5 +65,32 @@ void main() {
   test('mbps', () {
     expect(mbps(6.1e6), '6,1 Mb/s');
     expect(mbps(250e6), '250 Mb/s');
+  });
+
+  test('a source: size and running time against the connection', () {
+    // 12 GB over 2 h 28 min is ~11.6 Mb/s.
+    final br = fileBitrate(12 << 30, 148);
+    expect(br, closeTo(11.6e6, 0.1e6));
+    expect(predict(bitrate: br, speed: 50e6), NetVerdict.ok);
+    expect(predict(bitrate: br, speed: 13e6), NetVerdict.tight);
+    expect(predict(bitrate: br, speed: 8e6), NetVerdict.short);
+    expect(predict(bitrate: br, speed: 0), NetVerdict.unknown);
+  });
+
+  test('measuring a download leaves out the start', () async {
+    final client = MockClient.streaming((req, _) async {
+      expect(req.headers['Range'], startsWith('bytes=0-'));
+      Stream<List<int>> body() async* {
+        for (var i = 0; i < 40; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          yield List.filled(64 << 10, 0); // 64 KB every 25 ms ≈ 21 Mb/s
+        }
+      }
+
+      return http.StreamedResponse(body(), 206);
+    });
+    final bps = await measureDownload('http://x/f.mkv', time: const Duration(seconds: 2), client: client);
+    expect(bps, isNotNull);
+    expect(bps!, inInclusiveRange(8e6, 30e6));
   });
 }
