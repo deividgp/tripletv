@@ -331,8 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // Phones (upright, or lying down with little height): a bottom bar
     // instead of the side menu, which needs about 720 dp of height.
-    final size = MediaQuery.sizeOf(context);
-    if (Device.touch && (size.width < 600 || size.height < 500)) return _phoneLayout(body);
+    if (Device.touch && Device.compact(context)) return _phoneLayout(body);
 
     return PopScope(
       canPop: false,

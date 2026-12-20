@@ -34,6 +34,10 @@ class Device {
   /// the way.
   static bool get focusVisible => !touch || FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
 
-  /// A narrow screen (a phone held upright): bottom bar, stacked pages.
-  static bool compact(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
+  /// A phone's screen: narrow (held upright), or short (lying down, under
+  /// 500 dp tall). Bottom bar, one column of categories, stacked pages.
+  static bool compact(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.width < 600 || (touch && size.height < 500);
+  }
 }
