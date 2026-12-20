@@ -16,7 +16,7 @@ class Backup {
   // Everything travels, including the list in use, so the other device opens it.
   /// This device's own: never copied to another (the progress sync tells
   /// devices apart by its id, and each keeps where it read up to).
-  static const _skipKeys = <String>{'progressSync.device', 'progressSync.since'};
+  static const _skipKeys = <String>{'progressSync.device', 'progressSync.since', 'linkSpeeds'};
   static const format = 1;
 
   final Map<String, dynamic> data;

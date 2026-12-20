@@ -26,6 +26,7 @@ import '../ui/widgets/tv_text_field.dart';
 import '../stremio/sources_dialog.dart';
 import '../stremio/stremio.dart';
 import 'android_video_surface.dart';
+import 'net_health.dart';
 import '../xtream/xtream_client.dart';
 import 'play_item.dart';
 import 'subtitle_style.dart';
@@ -64,9 +65,13 @@ class PlayerScreen extends StatefulWidget {
 const _kChrome = Color(0xE6111216);
 const _kChromeRadius = 12.0;
 
+/// mpv's read-ahead buffer: more room on computers, where memory is plenty,
+/// so a slow connection can preload further.
+final int _kCacheBytes = (Platform.isAndroid ? 96 : 192) * 1024 * 1024;
+
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player _player = Player(
-    configuration: const PlayerConfiguration(title: kAppName, bufferSize: 64 * 1024 * 1024),
+    configuration: PlayerConfiguration(title: kAppName, bufferSize: _kCacheBytes),
   );
 
   /// Desktop: media_kit's texture output. Android uses [AndroidVideoSurface]
@@ -103,6 +108,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _retries = 0;
   DateTime? _bufferingSince;
   Timer? _watchdog;
+
+  /// Connection against the video's bitrate; the preload after a stall
+  /// (seconds) follows it.
+  NetHealth _net = NetHealth();
+  NetVerdict _netVerdict = NetVerdict.unknown;
+  double _pauseWait = 1;
+  bool _netWarned = false;
+  int _netSamples = 0;
+  Timer? _netTimer;
 
   /// "Canal anterior".
   List<PlayItem>? _prevPlaylist;
@@ -199,6 +213,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=4',
       );
     }
+    _netTimer = Timer.periodic(const Duration(seconds: 2), (_) => _sampleNet());
     // Live: a stream stuck buffering for 20 s is reopened.
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) {
       final since = _bufferingSince;
@@ -298,6 +313,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _channelScroll?.dispose();
     if (_displayHz != null) _display.invokeMethod('matchFrameRate', 0).catchError((_) => null);
     _watchdog?.cancel();
+    _netTimer?.cancel();
     _numTimer?.cancel();
     _nextTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_anyKey);
@@ -348,6 +364,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _segmentsLoaded = false;
       _introMarkStart = null;
       _lastSaved = Duration.zero;
+      _net = NetHealth(live: _playlist[index].isLive);
+      _netVerdict = NetVerdict.unknown;
+      _netWarned = false;
+      _netSamples = 0;
     });
     // Live: the cable-style banner (OK opens the controls); VOD: the controls.
     if (_item.isLive) {
@@ -363,9 +383,134 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // Through the app's WireGuard tunnel when it is up (Ajustes → VPN).
     final proxy = Vpn.instance.proxy;
     final native = _player.platform;
-    if (native is NativePlayer) await native.setProperty('http-proxy', proxy == null ? '' : 'http://$proxy');
+    if (native is NativePlayer) {
+      await native.setProperty('http-proxy', proxy == null ? '' : 'http://$proxy');
+      await _setPauseWait(1);
+    }
     await _player.open(
       Media(_rebased(_item.url), httpHeaders: {'User-Agent': _settings.userAgent, ...?_item.headers}, start: from),
+    );
+  }
+
+  // --- connection ---------------------------------------------------------
+
+  /// Reads mpv's download speed, bitrates and buffer; warns once when the
+  /// connection is slower than the video and lengthens the preload after a
+  /// stall so it stops less often.
+  Future<void> _sampleNet() async {
+    final native = _player.platform;
+    if (native is! NativePlayer || _error != null || (!_playing && !_buffering)) return;
+    final gen = _gen;
+    Future<String?> get(String k) async {
+      try {
+        return await native.getProperty(k);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    double? num(String? v) => double.tryParse(v ?? '');
+    final speed = num(await get('cache-speed'));
+    final idle = await get('demuxer-cache-idle');
+    final buffer = num(await get('demuxer-cache-duration'));
+    final vbr = num(await get('video-bitrate'));
+    final abr = num(await get('audio-bitrate'));
+    if (!_item.isLive && _netSamples == 0) {
+      _net.setFile(bytes: int.tryParse(await get('file-size') ?? ''), duration: _dur);
+    }
+    if (!mounted || gen != _gen) return;
+    _net.add(speed: speed, videoBitrate: vbr, audioBitrate: abr, idle: idle == 'yes', buffer: buffer);
+    _netSamples++;
+    final v = _net.verdict;
+    final wait = _net.pauseWait(cacheBytes: _kCacheBytes, live: _item.isLive);
+    if (wait != _pauseWait) await _setPauseWait(wait);
+    if (!mounted || gen != _gen) return;
+    if (v != _netVerdict || _buffering) setState(() => _netVerdict = v);
+    if (v == NetVerdict.short && !_netWarned && _netSamples >= 5) {
+      _netWarned = true;
+      final s = _net.speed, n = _net.need;
+      if (s != null && n != null) {
+        _showToast(
+          'Tu conexión (${mbps(s)}) no llega a lo que pide el vídeo (${mbps(n)}): '
+          'se parará a precargar ${_pauseWait.round()} s cuando haga falta.'
+          '${_item.fromSource ? ' Una fuente de menos calidad irá más fluida.' : ''}',
+          seconds: 10,
+        );
+      }
+    }
+    // Every minute, what the connection gave (live streams arrive at their own
+    // pace, so they say nothing about it).
+    final s = _net.speed;
+    if (!_item.isLive && s != null && _netSamples % 30 == 0) {
+      unawaited(LinkSpeeds.record(_item.fromSource ? 'debrid' : 'iptv', s));
+    }
+  }
+
+  Future<void> _setPauseWait(double seconds) async {
+    _pauseWait = seconds;
+    final native = _player.platform;
+    if (native is NativePlayer) {
+      try {
+        await native.setProperty('cache-pause-wait', seconds.toStringAsFixed(0));
+      } catch (_) {}
+    }
+  }
+
+  /// The spinner, and while preloading on a slow connection how far it got
+  /// and why.
+  Widget _bufferingView() {
+    final s = _net.speed, n = _net.need;
+    final slow = _netVerdict == NetVerdict.short || _netVerdict == NetVerdict.tight;
+    if (!slow || s == null || n == null) return const CircularProgressIndicator();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
+      decoration: BoxDecoration(color: _kChrome, borderRadius: BorderRadius.circular(_kChromeRadius)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator(),
+          const SizedBox(height: 16),
+          Text(
+            _pauseWait > 1
+                ? 'Precargando ${_net.buffer.floor().clamp(0, _pauseWait.round())} de ${_pauseWait.round()} s'
+                : 'Cargando',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Tu conexión: ${mbps(s)} · el vídeo pide ${mbps(n)}',
+            style: const TextStyle(color: Colors.white70, fontSize: 16),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Top bar: "Conexión justa" / "Conexión lenta" when it is not keeping up.
+  Widget? _netChip() {
+    final (label, color) = switch (_netVerdict) {
+      NetVerdict.tight => ('Conexión justa', Colors.amber),
+      NetVerdict.short => ('Conexión lenta', Colors.redAccent),
+      _ => (null, null),
+    };
+    if (label == null) return null;
+    final s = _net.speed, n = _net.need;
+    return Padding(
+      padding: const EdgeInsets.only(left: 16),
+      child: Tooltip(
+        message: s != null && n != null ? '${mbps(s)} de ${mbps(n)} que pide el vídeo' : '',
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.network_check, color: color, size: 22),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(color: color, fontSize: 17, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -768,10 +913,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() {});
   }
 
-  void _showToast(String msg) {
+  void _showToast(String msg, {int seconds = 4}) {
     _toastTimer?.cancel();
     setState(() => _toast = msg);
-    _toastTimer = Timer(const Duration(seconds: 4), () {
+    _toastTimer = Timer(Duration(seconds: seconds), () {
       if (mounted) setState(() => _toast = null);
     });
   }
@@ -1343,8 +1488,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   // Keys keep every layer matched to its element when the ones before it come and go (the
                   // spinner flickers on every live buffering): unkeyed, the controls were rebuilt from
                   // scratch and the focused button was lost, so the remote stopped moving between them.
-                  if (_buffering && _error == null)
-                    const Center(key: ValueKey('spinner'), child: CircularProgressIndicator()),
+                  if (_buffering && _error == null) Center(key: const ValueKey('spinner'), child: _bufferingView()),
                   if (_error != null) KeyedSubtree(key: const ValueKey('error'), child: _errorBox()),
                   if (_overlay) ..._overlayLayers(context),
                   if (_banner && !_overlay && _panel == _Panel.none && _error == null && _item.isLive)
@@ -1613,8 +1757,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ],
                   ),
                 ),
+                ?_netChip(),
                 if (live && _playlist.length > 1)
-                  Text('${_index + 1}/${_playlist.length}', style: const TextStyle(color: Colors.white70)),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: Text('${_index + 1}/${_playlist.length}', style: const TextStyle(color: Colors.white70)),
+                  ),
               ],
             ),
           ),
@@ -2480,6 +2628,8 @@ class _VideoInfoState extends State<_VideoInfo> {
     'audio-codec-name',
     'audio-params/channel-count',
     'demuxer-cache-duration',
+    'demuxer-cache-idle',
+    'cache-speed',
     'avsync',
   ];
 
@@ -2547,6 +2697,15 @@ class _VideoInfoState extends State<_VideoInfo> {
       if (br != null) ('Bitrate', '${(br / 1e6).toStringAsFixed(1)} Mb/s'),
       ('Audio', '${_p['audio-codec-name'] ?? '—'} · ${_p['audio-params/channel-count'] ?? '?'} canales'),
       ('Búfer', '${_num('demuxer-cache-duration', 1)} s'),
+      (
+        'Descarga',
+        _p['demuxer-cache-idle'] == 'yes'
+            ? 'en pausa: el búfer está lleno'
+            : switch (double.tryParse(_p['cache-speed'] ?? '')) {
+                final v? when v > 0 => mbps(v * 8),
+                _ => '—',
+              },
+      ),
       ('Desfase A/V', '${_num('avsync', 3)} s'),
     ];
     String? hint;
