@@ -103,7 +103,29 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-                MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tripletv/update")
+        // Error reports: the last crash and the app's log (read off the main thread).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tripletv/crash")
+            .setMethodCallHandler { call, result ->
+                val main = Handler(Looper.getMainLooper())
+                val ctx = applicationContext
+                when (call.method) {
+                    "device" -> result.success(CrashLog.device(ctx))
+                    "lastCrash" -> Thread {
+                        val crash = try { CrashLog.lastCrash(ctx) } catch (e: Exception) { null }
+                        main.post { result.success(crash) }
+                    }.start()
+                    "recentLog" -> Thread {
+                        val log = CrashLog.recentLog()
+                        main.post { result.success(log) }
+                    }.start()
+                    "markSeen" -> {
+                        CrashLog.markSeen(ctx, (call.arguments as Number).toLong())
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tripletv/update")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "installApk" -> result.success(installApk(call.arguments as String))

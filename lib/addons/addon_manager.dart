@@ -44,6 +44,23 @@ class AddonManager extends ChangeNotifier implements AddonHost {
   final List<Addon> _addons = [];
   List<Addon> get addons => List.unmodifiable(_addons);
 
+  /// Keys, logins and addon addresses (a Torrentio link carries the debrid
+  /// key): what an error report must blank out.
+  Iterable<String> secrets() sync* {
+    for (final a in _addons) {
+      for (final d in a.settingDefs.where((d) => d.type != AddonSettingType.toggle)) {
+        final v = a.setting(d.key);
+        // Keys and logins, not plain choices like a language code.
+        if (v != d.defaultValue && v.length >= 6) yield v;
+      }
+      if (a is StremioAddon) {
+        final u = Uri.tryParse(a.manifestUrl);
+        yield a.manifestUrl;
+        if (u != null) yield* u.pathSegments.where((s) => s.length >= 12);
+      }
+    }
+  }
+
   @override
   String get userAgent => _userAgent();
 

@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/crash_report.dart';
 import '../../core/device.dart';
 import '../../core/lang.dart';
 import '../../core/vpn.dart';
@@ -16,6 +15,7 @@ import '../widgets/settings_kit.dart';
 import '../widgets/update_dialog.dart';
 import 'addons_screen.dart';
 import 'content_filter_screen.dart';
+import 'report_screen.dart';
 import 'subtitle_style_screen.dart';
 import 'sync_screen.dart';
 import 'vpn_screen.dart';
@@ -206,6 +206,16 @@ class SettingsScreen extends StatelessWidget {
           title: const Text('$kAppName $kAppVersion'),
           subtitle: const Text('Buscar actualizaciones · código abierto (GPL-3.0) en $kRepoUrl'),
           onTap: () => checkForUpdatesNow(context),
+        ),
+        ListTile(
+          leading: const Icon(Icons.bug_report_outlined),
+          title: const Text('Informar de un problema'),
+          subtitle: const Text('Un código para abrir el informe en GitHub desde el móvil, ya rellenado'),
+          onTap: () async {
+            final navigator = Navigator.of(context);
+            final report = await CrashReport.manual();
+            navigator.push(MaterialPageRoute(builder: (_) => ReportScreen(report: report)));
+          },
         ),
       ],
     );

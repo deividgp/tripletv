@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'addons/addon_manager.dart';
 import 'addons/ratings_service.dart';
+import 'core/crash_report.dart';
 import 'core/desktop_window.dart';
 import 'core/perf_log.dart';
 import 'core/tv_home.dart';
@@ -27,13 +29,14 @@ import 'state/my_list.dart';
 import 'state/watch_history.dart';
 import 'ui/screens/home_screen.dart';
 import 'ui/screens/profiles_screen.dart';
+import 'ui/screens/report_screen.dart';
 import 'core/device.dart';
 import 'ui/widgets/brand.dart';
 import 'ui/widgets/focusable.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
+  CrashReport.install();
   PerfLog.start();
   // A TV is driven by the remote: always show where the focus is. Flutter's
   // automatic mode stays in "touch" on Android, which hides the focus of list
@@ -44,12 +47,23 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final app = AppState(prefs)..load();
+  AddonManager? addons;
+  // What an error report must never show.
+  CrashReport.secrets = () => [
+    for (final p in app.profiles) ...[p.username, p.password, for (final b in p.bases) Uri.tryParse(b)?.host ?? b],
+    ...?addons?.secrets(),
+  ];
+  // The last run crashed: offer the report before anything else starts, so it
+  // shows even when the app dies while starting (e.g. in the video player).
+  final crash = await CrashReport.pendingCrash();
+  if (crash != null) await _showCrash(crash, app);
+  MediaKit.ensureInitialized();
   // The app's WireGuard tunnel follows the VPN setting.
   Vpn.instance.init(prefs, app.settings.vpnMode);
   app.addListener(() {
     if (app.settings.vpnMode != Vpn.instance.mode) Vpn.instance.setMode(app.settings.vpnMode);
   });
-  final addons = AddonManager(prefs, () => app.settings.userAgent);
+  addons = AddonManager(prefs, () => app.settings.userAgent);
   await addons.load();
   final ratings = RatingsService(addons);
   await ratings.load();
@@ -103,6 +117,35 @@ Future<void> main() async {
       child: const TripleTvApp(),
     ),
   );
+}
+
+/// The report of the last crash, alone, until it is closed.
+Future<void> _showCrash(Report crash, AppState app) async {
+  final closed = Completer<void>();
+  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF00B4D8), brightness: Brightness.dark);
+  runApp(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(scheme),
+      shortcuts: {
+        ...WidgetsApp.defaultShortcuts,
+        const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent(),
+      },
+      builder: (context, child) => UiScale(
+        margin: Device.touch ? 0 : app.settings.screenMargin / 100,
+        child: SpaceBackground(styleId: app.settings.background, child: child),
+      ),
+      home: ReportScreen(
+        report: crash,
+        closeLabel: 'Continuar',
+        onClose: () {
+          if (!closed.isCompleted) closed.complete();
+        },
+      ),
+    ),
+  );
+  await closed.future;
+  await CrashReport.markSeen(crash);
 }
 
 class TripleTvApp extends StatelessWidget {
