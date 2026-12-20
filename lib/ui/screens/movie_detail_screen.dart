@@ -8,6 +8,7 @@ import '../../addons/addon_manager.dart';
 import '../../addons/ratings_service.dart';
 import '../../core/title_utils.dart';
 import '../../state/app_state.dart';
+import '../../state/genre_index.dart' show formatRuntime, runtimeLabel;
 import '../../state/my_list.dart';
 import '../../state/watch_history.dart';
 import '../../xtream/models.dart';
@@ -124,10 +125,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                           if (votes != null) Text('$votes votos', style: const TextStyle(color: Colors.white54)),
                           for (final o in others.entries) Text('${o.key} ${_fmt(o.key, o.value)}'),
                           if ((info.year ?? d?.year) != null) Text('${info.year ?? d?.year}'),
-                          if (info.duration != null)
-                            Text(info.duration!)
-                          else if (d?.runtimeMinutes != null)
-                            Text('${d!.runtimeMinutes} min'),
+                          if (runtimeLabel(info.duration) case final t?)
+                            Text(t)
+                          else if (d?.runtimeMinutes case final m? when m > 0)
+                            Text(formatRuntime(m)),
                           if (info.genre != null || (d?.genres.isNotEmpty ?? false))
                             Text(info.genre ?? d!.genres.join(', ')),
                           if (watched) const Chip(avatar: Icon(Icons.check, size: 16), label: Text('Vista')),

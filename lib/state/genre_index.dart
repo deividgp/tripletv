@@ -265,3 +265,17 @@ int? parseRuntime(String? raw) {
   if (n == null || n <= 0) return null;
   return t.contains('min') || n < 400 ? n : n ~/ 60;
 }
+
+/// 86 -> "1 h 26 min", 45 -> "45 min".
+String formatRuntime(int minutes) {
+  final h = minutes ~/ 60, m = minutes % 60;
+  if (h == 0) return '$m min';
+  return m == 0 ? '$h h' : '$h h $m min';
+}
+
+/// A running time as the list or an addon gives it ("01:26:00", "86 min"),
+/// ready to show ("1 h 26 min"); null when missing or zero.
+String? runtimeLabel(String? raw) {
+  final m = parseRuntime(raw);
+  return m == null ? null : formatRuntime(m);
+}

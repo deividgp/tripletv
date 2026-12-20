@@ -13,4 +13,13 @@ void main() {
     expect(parseGenres(null), isEmpty);
     expect(parseGenres('  '), isEmpty);
   });
+
+  test('running time label', () {
+    expect(runtimeLabel('01:26:00'), '1 h 26 min');
+    expect(runtimeLabel('148 min'), '2 h 28 min');
+    expect(runtimeLabel('45'), '45 min');
+    expect(runtimeLabel('7200'), '2 h');
+    expect(runtimeLabel('00:00:00'), isNull);
+    expect(runtimeLabel(null), isNull);
+  });
 }

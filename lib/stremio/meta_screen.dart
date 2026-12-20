@@ -5,6 +5,7 @@ import '../addons/addon.dart';
 import '../addons/addon_manager.dart';
 import '../player/play_item.dart';
 import '../state/catalog_index.dart';
+import '../state/genre_index.dart' show runtimeLabel;
 import '../ui/catalog.dart' show openPlayer;
 import '../ui/screens/movie_detail_screen.dart';
 import '../ui/screens/series_detail_screen.dart';
@@ -114,7 +115,7 @@ class _MetaScreenState extends State<MetaScreen> {
                         Text(
                           [
                             if (p.year != null) '${p.year}',
-                            if (d?.runtime != null) d!.runtime!,
+                            if (d?.runtime != null) runtimeLabel(d!.runtime) ?? d.runtime!,
                             if (d != null && d.genres.isNotEmpty) d.genres.take(3).join(', '),
                             if (p.imdbRating != null) 'IMDb ${p.imdbRating!.toStringAsFixed(1)}',
                           ].join(' · '),

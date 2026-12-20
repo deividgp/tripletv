@@ -52,7 +52,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
       meta: [
         if (m.year != null) '${m.year}',
         if (genres != null && genres.isNotEmpty) genres.take(3).join(', '),
-        if (min != null) '${min ~/ 60 > 0 ? '${min ~/ 60} h ' : ''}${min % 60} min',
+        if (min != null) formatRuntime(min),
       ].join(' · '),
       imdb: ratings.cached(vodRatingRequest(m)),
       panelRating: m.rating,

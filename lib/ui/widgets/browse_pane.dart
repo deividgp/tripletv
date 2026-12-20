@@ -844,6 +844,11 @@ class PosterCard extends StatelessWidget {
   final String? plot;
   final Future<String?> Function()? loadPlot;
 
+  /// Running time in minutes for the enlarged card: known ([minutes]) or
+  /// read with the synopsis ([loadMinutes]).
+  final int? minutes;
+  final Future<int?> Function()? loadMinutes;
+
   /// Called when it takes the focus (Inicio's banner follows it).
   final VoidCallback? onFocused;
 
@@ -867,6 +872,8 @@ class PosterCard extends StatelessWidget {
     this.genres,
     this.plot,
     this.loadPlot,
+    this.minutes,
+    this.loadMinutes,
     this.onFocused,
   });
 
@@ -889,6 +896,8 @@ class PosterCard extends StatelessWidget {
         rating: imdb != null || panelRating != null ? RatingBadge(imdb: imdb, panel: panelRating, scale: 1.3) : null,
         plotNow: plot,
         plot: loadPlot,
+        minutes: minutes,
+        loadMinutes: loadMinutes,
       ),
     );
   }

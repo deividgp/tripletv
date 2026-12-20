@@ -351,6 +351,8 @@ class MoviePoster extends StatelessWidget {
       genres: context.watch<GenreIndex>().movie(item),
       onFocused: onFocused,
       loadPlot: client == null ? null : () async => (await client.vodInfo(item)).plot,
+      minutes: context.read<GenreIndex>().minutes(item),
+      loadMinutes: client == null ? null : () async => parseRuntime((await client.vodInfo(item)).duration),
       title: item.name,
       image: item.cover,
       year: item.year,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../state/genre_index.dart' show formatRuntime;
 import 'focusable.dart';
 
 /// Shows a bigger version of a poster card, with its synopsis, when the
@@ -160,6 +161,11 @@ class PosterPreviewCard extends StatelessWidget {
   final Future<String?> Function()? plot;
   final String? plotNow;
 
+  /// Running time, added to [subtitle] ("2024 · Drama · 1 h 52 min"): known
+  /// or loaded.
+  final int? minutes;
+  final Future<int?> Function()? loadMinutes;
+
   const PosterPreviewCard({
     super.key,
     required this.title,
@@ -168,7 +174,14 @@ class PosterPreviewCard extends StatelessWidget {
     this.rating,
     this.plot,
     this.plotNow,
+    this.minutes,
+    this.loadMinutes,
   });
+
+  String _line(int? min) => [
+    if (subtitle != null && subtitle!.isNotEmpty) subtitle!,
+    if (min != null && min > 0) formatRuntime(min),
+  ].join(' · ');
 
   @override
   Widget build(BuildContext context) {
@@ -198,10 +211,14 @@ class PosterPreviewCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(subtitle!, style: TextStyle(color: theme.colorScheme.primary, fontSize: 15)),
-                  ],
+                  const SizedBox(height: 6),
+                  if (minutes == null && loadMinutes != null)
+                    FutureBuilder<int?>(
+                      future: loadMinutes!(),
+                      builder: (context, snap) => _subtitleText(theme, _line(snap.data)),
+                    )
+                  else
+                    _subtitleText(theme, _line(minutes)),
                   if (rating != null) ...[const SizedBox(height: 10), rating!],
                   const SizedBox(height: 12),
                   Expanded(
@@ -233,6 +250,9 @@ class PosterPreviewCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _subtitleText(ThemeData theme, String s) =>
+      s.isEmpty ? const SizedBox.shrink() : Text(s, style: TextStyle(color: theme.colorScheme.primary, fontSize: 15));
 
   Widget _plotText(String? p) => Text(
     (p == null || p.trim().isEmpty) ? 'Sin sinopsis' : p.trim(),
