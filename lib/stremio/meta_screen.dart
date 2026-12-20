@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../addons/addon.dart';
+import '../core/device.dart';
 import '../addons/addon_manager.dart';
 import '../player/play_item.dart';
 import '../state/catalog_index.dart';
@@ -91,14 +92,15 @@ class _MetaScreenState extends State<MetaScreen> {
         builder: (context, snap) {
           final d = snap.data;
           final waiting = snap.connectionState != ConnectionState.done;
+          final compact = Device.compact(context);
           return ListView(
-            padding: const EdgeInsets.fromLTRB(32, 8, 32, 40),
+            padding: compact ? const EdgeInsets.fromLTRB(14, 8, 14, 32) : const EdgeInsets.fromLTRB(32, 8, 32, 40),
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 200,
+                    width: compact ? 110 : 200,
                     child: AspectRatio(
                       aspectRatio: 2 / 3,
                       child: ClipRRect(
@@ -107,7 +109,7 @@ class _MetaScreenState extends State<MetaScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 28),
+                  SizedBox(width: compact ? 14 : 28),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/device.dart';
 import '../../core/lan_receive.dart';
 import '../../core/vpn.dart';
 import '../../state/app_state.dart';
@@ -422,7 +423,7 @@ class _VpnScreenState extends State<VpnScreen> {
             onTap: _fromLan,
           ),
           // Android TV has no file picker ("no app can do this").
-          if (!Platform.isAndroid)
+          if (!Device.isTv)
             ListTile(
               leading: const Icon(Icons.file_open_outlined),
               title: const Text('Importar archivo .conf'),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/device.dart';
 import '../../core/vpn.dart';
 import '../../addons/addon_manager.dart';
 import '../../addons/ratings_service.dart';
@@ -275,7 +276,7 @@ class _SyncScreenState extends State<SyncScreen> {
             ),
           ),
           // Android TV has no file picker to save or open one.
-          if (!Platform.isAndroid) ...[
+          if (!Device.isTv) ...[
             const SettingsSection('Con archivo'),
             const SettingsNote(
               'El archivo NO va cifrado (lleva tus contraseñas): guárdalo en un sitio tuyo. Si lo dejas en una carpeta '

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/device.dart';
 import '../../state/category_pins.dart';
 import '../../state/content_filter.dart' show CatalogKind;
 import '../../xtream/models.dart';
@@ -305,6 +306,89 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     ]);
   }
 
+  /// Phone: the chosen category as a button that opens the list of them.
+  Widget _categoryButton(List<Category> cats) {
+    final name = switch (_selected) {
+      null => 'Categorías',
+      _allId => 'Todos',
+      final id when id.startsWith(_pinnedPrefix) => _pinnedFor(id)?.name ?? 'Categorías',
+      final id => cats.where((c) => c.id == id).firstOrNull?.name ?? 'Categorías',
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
+              icon: const Icon(Icons.folder_open, size: 20),
+              label: Row(
+                children: [
+                  Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  const Icon(Icons.expand_more),
+                ],
+              ),
+              onPressed: () => _pickCategory(cats),
+            ),
+          ),
+          if (widget.onManageCategories != null)
+            IconButton(
+              tooltip: 'Ocultar categorías',
+              icon: const Icon(Icons.visibility_off_outlined),
+              onPressed: widget.onManageCategories,
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _pickCategory(List<Category> cats) {
+    final scheme = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        maxChildSize: 0.95,
+        builder: (context, scroll) {
+          final ordered = _ordered(cats);
+          final p = widget.pinned.length;
+          final all = [
+            for (var i = 0; i < p; i++) Category(_pinnedId(i), widget.pinned[i].name),
+            const Category(_allId, 'Todos'),
+            ...ordered,
+          ];
+          return ListView.builder(
+            controller: scroll,
+            itemCount: all.length,
+            itemBuilder: (context, i) {
+              final c = all[i];
+              final special = c.id == _allId || c.id.startsWith(_pinnedPrefix);
+              return ListTile(
+                selected: c.id == _selected,
+                selectedTileColor: scheme.primary.withValues(alpha: 0.15),
+                title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: !special && _isPinned(c) ? Icon(Icons.push_pin, size: 18, color: scheme.primary) : null,
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _select(c.id);
+                },
+                onLongPress: special
+                    ? null
+                    : () {
+                        Navigator.pop(sheet);
+                        _categoryMenu(c);
+                      },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
   Widget _categoryTile(Category c, ColorScheme scheme) {
     final sel = c.id == _selected;
     final special = c.id == _allId || c.id.startsWith(_pinnedPrefix);
@@ -369,56 +453,59 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
 
     final scheme = Theme.of(context).colorScheme;
     final rf = widget.ratingFilter;
+    // A phone held upright: no category column; a button above opens them.
+    final compact = Device.compact(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          width: 300,
-          child: Focus(
-            focusNode: _catsFocus,
-            onKeyEvent: (_, e) => _arrowTo(e, LogicalKeyboardKey.arrowRight),
-            child: FocusTraversalGroup(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.onManageCategories != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
-                      child: TextButton.icon(
-                        onPressed: widget.onManageCategories,
-                        icon: const Icon(Icons.visibility_off, size: 18),
-                        label: const Text('Ocultar categorías'),
+        if (!compact)
+          SizedBox(
+            width: 300,
+            child: Focus(
+              focusNode: _catsFocus,
+              onKeyEvent: (_, e) => _arrowTo(e, LogicalKeyboardKey.arrowRight),
+              child: FocusTraversalGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.onManageCategories != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
+                        child: TextButton.icon(
+                          onPressed: widget.onManageCategories,
+                          icon: const Icon(Icons.visibility_off, size: 18),
+                          label: const Text('Ocultar categorías'),
+                        ),
+                      ),
+                    Expanded(
+                      child: ListenableBuilder(
+                        listenable: widget.pins ?? const _NoListenable(),
+                        builder: (context, _) {
+                          final ordered = _ordered(cats);
+                          final p = widget.pinned.length;
+                          return ListView.builder(
+                            // Inset from the menu's divider: the selected row's band
+                            // touched it.
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
+                            itemCount: ordered.length + 1 + p,
+                            itemBuilder: (context, i) {
+                              final c = i < p
+                                  ? Category(_pinnedId(i), widget.pinned[i].name)
+                                  : i == p
+                                  ? const Category(_allId, 'Todos')
+                                  : ordered[i - 1 - p];
+                              return _categoryTile(c, scheme);
+                            },
+                          );
+                        },
                       ),
                     ),
-                  Expanded(
-                    child: ListenableBuilder(
-                      listenable: widget.pins ?? const _NoListenable(),
-                      builder: (context, _) {
-                        final ordered = _ordered(cats);
-                        final p = widget.pinned.length;
-                        return ListView.builder(
-                          // Inset from the menu's divider: the selected row's band
-                          // touched it.
-                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
-                          itemCount: ordered.length + 1 + p,
-                          itemBuilder: (context, i) {
-                            final c = i < p
-                                ? Category(_pinnedId(i), widget.pinned[i].name)
-                                : i == p
-                                ? const Category(_allId, 'Todos')
-                                : ordered[i - 1 - p];
-                            return _categoryTile(c, scheme);
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        const VerticalDivider(width: 1),
+        if (!compact) const VerticalDivider(width: 1),
         Expanded(
           child: Focus(
             skipTraversal: true,
@@ -427,13 +514,16 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
             child: FocusTraversalGroup(
               child: Column(
                 children: [
+                  if (compact) _categoryButton(cats),
                   Focus(
                     focusNode: _headerFocus,
                     canRequestFocus: false,
                     skipTraversal: true,
                     onKeyEvent: (_, e) => _arrowTo(e, LogicalKeyboardKey.arrowDown),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 28, 4),
+                      padding: compact
+                          ? const EdgeInsets.fromLTRB(12, 8, 12, 4)
+                          : const EdgeInsets.fromLTRB(20, 20, 28, 4),
                       child: Row(
                         children: [
                           Expanded(
@@ -448,8 +538,8 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
                             ),
                           ),
                           if (rf != null) ...[
-                            const SizedBox(width: 16),
-                            const Text('IMDb ≥'),
+                            SizedBox(width: compact ? 8 : 16),
+                            Text(compact ? '≥' : 'IMDb ≥'),
                             const SizedBox(width: 8),
                             DropdownButton<double>(
                               value: _minRating,
@@ -465,12 +555,15 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
                             ),
                           ],
                           if (widget.sorts.length > 1) ...[
-                            const SizedBox(width: 16),
-                            const Icon(Icons.sort),
-                            const SizedBox(width: 8),
+                            SizedBox(width: compact ? 4 : 16),
+                            if (!compact) ...[const Icon(Icons.sort), const SizedBox(width: 8)],
                             DropdownButton<int>(
                               value: _sort,
                               underline: const SizedBox.shrink(),
+                              // On a phone only the icon: the names do not fit beside the field.
+                              selectedItemBuilder: compact
+                                  ? (_) => [for (final _ in widget.sorts) const Icon(Icons.sort)]
+                                  : null,
                               items: [
                                 for (final (i, s) in widget.sorts.indexed)
                                   DropdownMenuItem(value: i, child: Text(s.label)),
@@ -593,7 +686,7 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     _started = true;
     final i = items.indexWhere(match);
     if (i < 0) return null;
-    const extent = 170.0, gap = 16.0;
+    final extent = _extent, gap = 16.0;
     final inner = width - _gridPad.horizontal;
     final cols = ((inner + gap) / (extent + gap)).ceil().clamp(1, 1000);
     final cellW = (inner - (cols - 1) * gap) / cols;
@@ -601,7 +694,13 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     return ScrollController(initialScrollOffset: ((i ~/ cols) - 1).clamp(0, 1 << 30) * rowH);
   }
 
-  static const _gridPad = EdgeInsets.fromLTRB(20, 16, 28, 24);
+  bool get _compact => Device.compact(context);
+
+  EdgeInsets get _gridPad =>
+      _compact ? const EdgeInsets.fromLTRB(12, 12, 12, 24) : const EdgeInsets.fromLTRB(20, 16, 28, 24);
+
+  /// Poster width: three columns on a phone held upright.
+  double get _extent => _compact ? 130 : 170;
 
   bool _started = false;
   ScrollController? _gridScroll;
@@ -701,21 +800,16 @@ class _BrowsePaneState<T> extends State<BrowsePane<T>> {
     // The start position belongs to the category it was opened on.
     controller: _selected == widget.initialCategory ? controller : null,
     padding: _gridPad,
-    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-      maxCrossAxisExtent: 170,
-      childAspectRatio: 2 / 3.7,
-      crossAxisSpacing: 16,
-      mainAxisSpacing: 16,
-    ),
+    gridDelegate: _gridDelegate,
     itemCount: items.length,
     itemBuilder: (c, i) => _item(c, items, i),
   );
 
-  static const _gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
-    maxCrossAxisExtent: 170,
-    childAspectRatio: 2 / 3.7,
-    crossAxisSpacing: 16,
-    mainAxisSpacing: 16,
+  SliverGridDelegate get _gridDelegate => SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: _extent,
+    childAspectRatio: _compact ? 2 / 4.1 : 2 / 3.7,
+    crossAxisSpacing: _compact ? 10 : 16,
+    mainAxisSpacing: _compact ? 12 : 16,
   );
 
   /// The items (already sorted) under a heading per [section] value: "2026",

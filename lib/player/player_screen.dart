@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import '../addons/addon.dart';
 import '../addons/addon_manager.dart';
 import '../core/desktop_window.dart';
+import '../core/device.dart';
 import '../core/lang.dart';
 import '../core/vpn.dart';
 import '../state/app_state.dart';
@@ -193,9 +194,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
   AppSettings get _settings => context.read<AppState>().settings;
   AddonManager get _addons => context.read<AddonManager>();
 
+  /// Android: the screen stays on while playing (paused, it may sleep).
+  void _keepScreenOn(bool on) {
+    if (!Platform.isAndroid) return;
+    _display.invokeMethod('keepScreenOn', on).catchError((_) {});
+  }
+
+  /// Phones: lying down and full screen while watching; upright again after.
+  void _touchFullScreen(bool on) {
+    if (!Device.touch) return;
+    if (on) {
+      SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      SystemChrome.setPreferredOrientations(const []);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+  }
+
+  /// Touch: a double tap on the left or right third goes back or forward 10 s.
+  double? _doubleTapX;
+
+  void _onDoubleTap() {
+    if (!Device.touch) {
+      _toggleFullscreen();
+      return;
+    }
+    final x = _doubleTapX, w = MediaQuery.sizeOf(context).width;
+    if (x == null || _item.isLive) return;
+    if (x < w / 3) {
+      _seek(-10);
+      _showToast('−10 s', seconds: 1);
+    } else if (x > w * 2 / 3) {
+      _seek(10);
+      _showToast('+10 s', seconds: 1);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _touchFullScreen(true);
     // The video output must be set up before the first open().
     _ready = Platform.isAndroid ? AndroidVideoSurface.configure(_player) : Future.sync(() => _video);
     _history = context.read<WatchHistory>();
@@ -241,6 +280,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _player.stream.tracks.listen((_) => _readSid()),
       _player.stream.playing.listen((p) {
         setState(() => _playing = p);
+        _keepScreenOn(p);
         if (p) _scheduleAutoSubs();
       }),
       _player.stream.buffering.listen((b) {
@@ -332,6 +372,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _backFocus.dispose();
     _sliderFocus.dispose();
     if (_fullscreen) DesktopWindow.setFullScreen(false);
+    _keepScreenOn(false);
+    _touchFullScreen(false);
     super.dispose();
   }
 
@@ -1456,7 +1498,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => _overlay ? _hideOverlay() : _showOverlay(focusButtons: false),
-              onDoubleTap: _toggleFullscreen,
+              onDoubleTapDown: (d) => _doubleTapX = d.localPosition.dx,
+              onDoubleTap: _onDoubleTap,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -2136,7 +2179,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           display: _display,
           matchEnabled: _settings.matchFrameRate,
         );
-        body = !Platform.isAndroid
+        body = !Device.isTv
             ? info
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -7,6 +7,7 @@ import '../../state/app_state.dart';
 import '../../state/catalog_index.dart';
 import '../../state/channel_numbers.dart';
 import '../../state/epg_service.dart';
+import '../../core/device.dart';
 import '../../state/genre_index.dart';
 import '../../state/reminders.dart';
 import '../../state/my_list.dart';
@@ -340,7 +341,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 icon: Icons.video_library_outlined,
                 children: [
                   for (final s in recentSeries)
-                    SizedBox(width: 160, child: SeriesPoster(s, onFocused: () => _show(_seriesHero(s)))),
+                    SizedBox(
+                      width: _posterW,
+                      child: SeriesPoster(s, onFocused: () => _show(_seriesHero(s))),
+                    ),
                 ],
               ),
             );
@@ -362,6 +366,21 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           );
         }
 
+        // Phone held upright: a lower banner that scrolls away with the rows
+        // (fixed, it took half the screen).
+        if (Device.compact(context)) {
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              HeroBanner(
+                data: _hero,
+                height: 230,
+                trailing: Text(app.active?.name ?? '', style: const TextStyle(color: Colors.white54)),
+              ),
+              ...rows,
+            ],
+          );
+        }
         // The banner stays put; the rows scroll under it.
         return Column(
           children: [
@@ -477,7 +496,13 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     );
   }
 
-  Widget _moviePoster(VodItem m) => SizedBox(width: 160, child: MoviePoster(m, onFocused: () => _show(_movieHero(m))));
+  /// Poster width in the rows: smaller on a phone so two and a half fit.
+  double get _posterW => Device.compact(context) ? 118 : 160;
+
+  Widget _moviePoster(VodItem m) => SizedBox(
+    width: _posterW,
+    child: MoviePoster(m, onFocused: () => _show(_movieHero(m))),
+  );
 
   /// Rows made from the newest films' genres and running times: what suits
   /// the time of day, the most common genres, and short ones.
@@ -647,7 +672,7 @@ class _Row extends StatelessWidget {
     // Entering a row: the whole row (its title too) comes into view, at the top
     // under Inicio's banner; scrolling only to the card left the title cut.
     onFocusChange: (has) {
-      if (!has) return;
+      if (!has || !Device.focusVisible) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) {
           Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
@@ -657,44 +682,50 @@ class _Row extends StatelessWidget {
     child: _content(context),
   );
 
-  Widget _content(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(28, 22, 28, 10),
-        child: Row(
-          children: [
-            Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 10),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-          ],
-        ),
-      ),
-      SizedBox(
-        height: height,
-        child: FocusTraversalGroup(
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 6),
-            scrollDirection: Axis.horizontal,
-            itemCount: children.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 16),
-            // → on the last card stays there: the nearest card to the right
-            // was in another row, so the focus jumped rows.
-            itemBuilder: (_, i) => i < children.length - 1
-                ? children[i]
-                : Focus(
-                    canRequestFocus: false,
-                    skipTraversal: true,
-                    onKeyEvent: (_, e) => e is! KeyUpEvent && e.logicalKey == LogicalKeyboardKey.arrowRight
-                        ? KeyEventResult.handled
-                        : KeyEventResult.ignored,
-                    child: children[i],
-                  ),
+  Widget _content(BuildContext context) {
+    final compact = Device.compact(context);
+    final side = compact ? 16.0 : 28.0;
+    // The poster rows (300) shrink with their posters on a phone.
+    final h = compact && height == 300 ? 237.0 : height;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(side, compact ? 16 : 22, side, compact ? 6 : 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 10),
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
+            ],
           ),
         ),
-      ),
-    ],
-  );
+        SizedBox(
+          height: h,
+          child: FocusTraversalGroup(
+            child: ListView.separated(
+              padding: EdgeInsets.symmetric(horizontal: side, vertical: 6),
+              scrollDirection: Axis.horizontal,
+              itemCount: children.length,
+              separatorBuilder: (_, _) => SizedBox(width: compact ? 10 : 16),
+              // → on the last card stays there: the nearest card to the right
+              // was in another row, so the focus jumped rows.
+              itemBuilder: (_, i) => i < children.length - 1
+                  ? children[i]
+                  : Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onKeyEvent: (_, e) => e is! KeyUpEvent && e.logicalKey == LogicalKeyboardKey.arrowRight
+                          ? KeyEventResult.handled
+                          : KeyEventResult.ignored,
+                      child: children[i],
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// [HomeFeedScreen]'s selection of the newest titles, for tests.

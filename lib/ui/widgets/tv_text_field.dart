@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/device.dart';
+
 /// Text field that behaves well with a TV remote.
 ///
 /// On Android (TV) the field is first only *highlighted* when the remote
@@ -36,7 +38,7 @@ class TvTextField extends StatefulWidget {
   });
 
   /// Remote-friendly mode (Android TV / phones). Desktops type directly.
-  static bool get tvMode => Platform.isAndroid;
+  static bool get tvMode => Device.isTv;
 
   @override
   State<TvTextField> createState() => _TvTextFieldState();

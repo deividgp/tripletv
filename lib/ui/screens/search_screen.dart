@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/device.dart';
 import '../../addons/addon_manager.dart';
 import '../../core/voice.dart';
 import '../../state/app_state.dart';
@@ -213,33 +214,40 @@ class _SearchScreenState extends State<SearchScreen> {
     final empty = _live.isEmpty && _movies.isEmpty && _series.isEmpty && _metas.isEmpty;
     final metaMovies = _metas.where((m) => m.type == 'movie').toList();
     final metaSeries = _metas.where((m) => m.type != 'movie').toList();
+    final compact = Device.compact(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 24, 32, 16),
+      padding: compact ? const EdgeInsets.fromLTRB(12, 12, 12, 8) : const EdgeInsets.fromLTRB(28, 24, 32, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TvTextField(
-                  controller: _query,
-                  // From a detail screen the results take the focus (no keyboard).
-                  autofocus: widget.initialQuery == null,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Busca un canal, una película o una serie',
-                    border: OutlineInputBorder(),
+          if (compact) ...[
+            // Phone: the field on its own line, the scopes below it.
+            Row(
+              children: [
+                Expanded(
+                  child: TvTextField(
+                    controller: _query,
+                    // From a detail screen the results take the focus (no keyboard).
+                    autofocus: widget.initialQuery == null,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Busca un canal, una película o una serie',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => _schedule(),
+                    onSubmitted: (_) => _run(),
                   ),
-                  onChanged: (_) => _schedule(),
-                  onSubmitted: (_) => _run(),
                 ),
-              ),
-              if (_voice) ...[
-                const SizedBox(width: 10),
-                IconButton.outlined(tooltip: 'Buscar con la voz', icon: const Icon(Icons.mic), onPressed: _listen),
+                if (_voice) ...[
+                  const SizedBox(width: 10),
+                  IconButton.outlined(tooltip: 'Buscar con la voz', icon: const Icon(Icons.mic), onPressed: _listen),
+                ],
               ],
-              const SizedBox(width: 16),
-              SegmentedButton<SearchScope>(
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<SearchScope>(
                 segments: [
                   const ButtonSegment(value: SearchScope.all, label: Text('Todo')),
                   const ButtonSegment(value: SearchScope.live, label: Text('Directo')),
@@ -259,8 +267,51 @@ class _SearchScreenState extends State<SearchScreen> {
                   _run();
                 },
               ),
-            ],
-          ),
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: TvTextField(
+                    controller: _query,
+                    // From a detail screen the results take the focus (no keyboard).
+                    autofocus: widget.initialQuery == null,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Busca un canal, una película o una serie',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => _schedule(),
+                    onSubmitted: (_) => _run(),
+                  ),
+                ),
+                if (_voice) ...[
+                  const SizedBox(width: 10),
+                  IconButton.outlined(tooltip: 'Buscar con la voz', icon: const Icon(Icons.mic), onPressed: _listen),
+                ],
+                const SizedBox(width: 16),
+                SegmentedButton<SearchScope>(
+                  segments: [
+                    const ButtonSegment(value: SearchScope.all, label: Text('Todo')),
+                    const ButtonSegment(value: SearchScope.live, label: Text('Directo')),
+                    const ButtonSegment(value: SearchScope.movies, label: Text('Películas')),
+                    const ButtonSegment(value: SearchScope.series, label: Text('Series')),
+                    if (withSources)
+                      ButtonSegment(
+                        value: SearchScope.sources,
+                        icon: const Icon(Icons.travel_explore, size: 18),
+                        label: Text(sourcesLabel),
+                        tooltip: 'Películas y series fuera de tu lista, con las fuentes de $sourcesLabel',
+                      ),
+                  ],
+                  selected: {_scope},
+                  onSelectionChanged: (s) {
+                    setState(() => _scope = s.first);
+                    _run();
+                  },
+                ),
+              ],
+            ),
           const SizedBox(height: 12),
           if (_loading) const LinearProgressIndicator(),
           if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -354,14 +405,15 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// One horizontal row per section: only the visible posters are built.
   Widget _posterWrap(List<Widget> cards) => SizedBox(
-    height: 330,
+    // Smaller on a phone, as in Inicio.
+    height: Device.compact(context) ? 262 : 330,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
       itemCount: cards.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 16),
+      separatorBuilder: (_, _) => SizedBox(width: Device.compact(context) ? 10 : 16),
       itemBuilder: (_, i) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
-        child: SizedBox(width: 160, child: cards[i]),
+        child: SizedBox(width: Device.compact(context) ? 118 : 160, child: cards[i]),
       ),
     ),
   );

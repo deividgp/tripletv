@@ -89,125 +89,134 @@ class _HeroContentState extends State<_HeroContent> {
     final d = widget.data;
     final theme = Theme.of(context);
     return LayoutBuilder(
-      builder: (context, c) => Stack(
-        fit: StackFit.expand,
-        children: [
-          // The image on the right two thirds, fading to the left and the bottom.
-          Positioned(
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: c.maxWidth * 0.68,
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (r) => const LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [Colors.transparent, Colors.black, Colors.black],
-                stops: [0, 0.35, 1],
-              ).createShader(r),
+      builder: (context, c) {
+        final narrow = c.maxWidth < 600;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // The image on the right two thirds, fading to the left and the bottom.
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: c.maxWidth * 0.68,
               child: ShaderMask(
                 blendMode: BlendMode.dstIn,
                 shaderCallback: (r) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.black, Colors.black, Colors.transparent],
-                  stops: [0, 0.6, 1],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [Colors.transparent, Colors.black, Colors.black],
+                  stops: [0, 0.35, 1],
                 ).createShader(r),
-                child: FutureBuilder<String?>(
-                  future: _backdrop,
-                  builder: (context, snap) {
-                    final wide = snap.data;
-                    if (wide != null) {
-                      // Nothing (not the placeholder icon) when it does not load.
-                      return Image.network(
-                        wide,
-                        fit: BoxFit.cover,
-                        cacheWidth: 1280,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        frameBuilder: (_, child, frame, sync) => AnimatedOpacity(
-                          opacity: sync || frame != null ? 1 : 0,
-                          duration: const Duration(milliseconds: 300),
-                          child: child,
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (r) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.black, Colors.black, Colors.transparent],
+                    stops: [0, 0.6, 1],
+                  ).createShader(r),
+                  child: FutureBuilder<String?>(
+                    future: _backdrop,
+                    builder: (context, snap) {
+                      final wide = snap.data;
+                      if (wide != null) {
+                        // Nothing (not the placeholder icon) when it does not load.
+                        return Image.network(
+                          wide,
+                          fit: BoxFit.cover,
+                          cacheWidth: 1280,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          frameBuilder: (_, child, frame, sync) => AnimatedOpacity(
+                            opacity: sync || frame != null ? 1 : 0,
+                            duration: const Duration(milliseconds: 300),
+                            child: child,
+                          ),
+                        );
+                      }
+                      if (d.poster == null) return const SizedBox.shrink();
+                      // No wide image (yet): the poster, enlarged and blurred.
+                      return ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                        child: Opacity(
+                          opacity: 0.6,
+                          child: Image.network(
+                            d.poster!,
+                            fit: BoxFit.cover,
+                            cacheWidth: 300,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
                         ),
                       );
-                    }
-                    if (d.poster == null) return const SizedBox.shrink();
-                    // No wide image (yet): the poster, enlarged and blurred.
-                    return ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                      child: Opacity(
-                        opacity: 0.6,
-                        child: Image.network(
-                          d.poster!,
-                          fit: BoxFit.cover,
-                          cacheWidth: 300,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                      ),
-                    );
-                  },
+                    },
+                  ),
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 20, 28, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [const Wordmark(height: 30), const Spacer(), ?widget.trailing]),
-                const Spacer(),
-                SizedBox(
-                  width: c.maxWidth * 0.55,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            Padding(
+              padding: narrow ? const EdgeInsets.fromLTRB(16, 12, 16, 8) : const EdgeInsets.fromLTRB(28, 20, 28, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        d.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          shadows: const [Shadow(blurRadius: 12)],
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          if (d.imdb != null || d.panelRating != null) ...[
-                            RatingBadge(imdb: d.imdb, panel: d.panelRating, scale: 1.1),
-                            const SizedBox(width: 10),
-                          ],
-                          if (d.meta != null)
-                            Flexible(
-                              child: Text(
-                                d.meta!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: theme.colorScheme.primary, fontSize: 16),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      FutureBuilder<String?>(
-                        future: _plot,
-                        builder: (context, snap) => Text(
-                          snap.data?.trim() ?? '',
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 15, height: 1.4, color: Colors.white70),
-                        ),
-                      ),
+                      Wordmark(height: narrow ? 24 : 30),
+                      const Spacer(),
+                      ?widget.trailing,
                     ],
                   ),
-                ),
-              ],
+                  const Spacer(),
+                  SizedBox(
+                    width: c.maxWidth * (narrow ? 0.92 : 0.55),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          d.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: (narrow ? theme.textTheme.titleLarge : theme.textTheme.headlineMedium)?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            shadows: const [Shadow(blurRadius: 12)],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            if (d.imdb != null || d.panelRating != null) ...[
+                              RatingBadge(imdb: d.imdb, panel: d.panelRating, scale: 1.1),
+                              const SizedBox(width: 10),
+                            ],
+                            if (d.meta != null)
+                              Flexible(
+                                child: Text(
+                                  d.meta!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: theme.colorScheme.primary, fontSize: 16),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        FutureBuilder<String?>(
+                          future: _plot,
+                          builder: (context, snap) => Text(
+                            snap.data?.trim() ?? '',
+                            maxLines: narrow ? 2 : 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: narrow ? 13 : 15, height: 1.4, color: Colors.white70),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }

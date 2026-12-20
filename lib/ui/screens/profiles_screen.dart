@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/device.dart';
 import '../../core/vpn.dart';
 import '../../state/app_state.dart';
 import '../../xtream/models.dart';
@@ -92,16 +93,21 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(40),
+          padding: EdgeInsets.all(Device.compact(context) ? 20 : 40),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Wordmark(height: 64),
+              Wordmark(height: Device.compact(context) ? 48 : 64),
               const SizedBox(height: 8),
-              Row(
+              // Wraps on a phone, where the buttons do not fit beside the text.
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text('Elige una lista Xtream'),
                       if (app.profiles.isNotEmpty)
@@ -111,14 +117,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                         ),
                     ],
                   ),
-                  const SizedBox(width: 24),
+                  const SizedBox(width: 12),
                   OutlinedButton.icon(
                     autofocus: app.profiles.isEmpty,
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncScreen())),
                     icon: const Icon(Icons.sync),
                     label: const Text('Recibir de otro aparato'),
                   ),
-                  const SizedBox(width: 12),
                   OutlinedButton.icon(
                     onPressed: _openVpn,
                     icon: Icon(vpn.active ? Icons.vpn_lock : Icons.vpn_key_outlined),
@@ -338,6 +343,8 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   );
 
   Widget _dialog(BuildContext context) => AlertDialog(
+    // Scrolls when the phone's keyboard leaves too little room.
+    scrollable: true,
     title: Text(widget.profile == null ? 'Nueva lista Xtream' : 'Editar lista'),
     content: SizedBox(
       width: 420,

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../addons/addon_manager.dart';
+import '../../core/device.dart';
 import '../../core/tv_home.dart';
 import '../../stremio/explore_screen.dart';
 import '../../stremio/catalogs.dart';
@@ -44,6 +45,9 @@ const _destinations = [
   (HomeTab.history, Icons.history, 'Historial'),
   (HomeTab.settings, Icons.settings, 'Ajustes'),
 ];
+
+/// Phones: the bottom bar holds these; the rest go under "Más".
+const _barTabs = [HomeTab.feed, HomeTab.search, HomeTab.live, HomeTab.movies, HomeTab.series];
 
 /// The menu as shown: Explorar only with Stremio catalogs (lib/stremio).
 List<(HomeTab, IconData, String)> _visibleDestinations(bool explore) =>
@@ -89,7 +93,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// press twice to leave.
   void _onBack() {
     final f = FocusManager.instance.primaryFocus;
-    if (f != null && !_railNode.descendants.contains(f)) {
+    // Remote: Atrás first goes to the menu. Touch has no focus to move.
+    if (!Device.touch && f != null && !_railNode.descendants.contains(f)) {
       _focusRail();
       return;
     }
@@ -184,6 +189,73 @@ class _HomeScreenState extends State<HomeScreen> {
     openPlayer(context, livePlaylist(app.client!, app.settings, list), i);
   }
 
+  /// Bottom bar: Inicio, Buscar, Directo, Películas, Series and Más (the
+  /// rest, in a sheet).
+  Widget _phoneLayout(Widget body) {
+    final more = _dests.where((d) => !_barTabs.contains(d.$1)).toList();
+    final bar = [for (final t in _barTabs) _dests.firstWhere((d) => d.$1 == t)];
+    final index = _barTabs.indexOf(_tab);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: FocusScope(
+            key: ValueKey(_tab),
+            autofocus: true,
+            child: KeyedSubtree(key: _contentKey, child: body),
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          height: 64,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          selectedIndex: index < 0 ? bar.length : index,
+          onDestinationSelected: (i) {
+            if (i < bar.length) {
+              setState(() => _tab = bar[i].$1);
+            } else {
+              _openMore(more);
+            }
+          },
+          destinations: [
+            for (final d in bar) NavigationDestination(icon: Icon(d.$2), label: d.$3),
+            NavigationDestination(
+              icon: Icon(index < 0 ? _dests.firstWhere((d) => d.$1 == _tab).$2 : Icons.more_horiz),
+              label: index < 0 ? _dests.firstWhere((d) => d.$1 == _tab).$3 : 'Más',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openMore(List<(HomeTab, IconData, String)> more) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final d in more)
+              ListTile(
+                leading: Icon(d.$2),
+                title: Text(d.$3),
+                selected: d.$1 == _tab,
+                onTap: () {
+                  Navigator.pop(sheet);
+                  setState(() => _tab = d.$1);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     _dests = _visibleDestinations(context.watch<AddonManager>().stremioCatalogs.isNotEmpty);
@@ -256,6 +328,11 @@ class _HomeScreenState extends State<HomeScreen> {
       HomeTab.history => const HistoryScreen(),
       HomeTab.settings => const SettingsScreen(),
     };
+
+    // Phones (upright, or lying down with little height): a bottom bar
+    // instead of the side menu, which needs about 720 dp of height.
+    final size = MediaQuery.sizeOf(context);
+    if (Device.touch && (size.width < 600 || size.height < 500)) return _phoneLayout(body);
 
     return PopScope(
       canPop: false,

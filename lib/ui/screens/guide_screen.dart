@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/device.dart';
 import '../../state/channel_numbers.dart';
 import '../../state/epg_service.dart';
 import '../../state/reminders.dart';
@@ -11,9 +12,15 @@ import '../../xtream/models.dart';
 import '../catalog.dart' show channelMenu;
 import '../widgets/focusable.dart';
 
-const _channelWidth = 230.0;
 const _rowHeight = 70.0;
-const guideSpan = Duration(hours: 4);
+
+/// Hours shown at once: four, or two on a phone held upright (four left
+/// each programme a sliver with no room for its name).
+Duration guideSpanOf(BuildContext context) =>
+    Device.compact(context) ? const Duration(hours: 2) : const Duration(hours: 4);
+
+/// The channel column: logo and name only on a phone.
+double _channelWidthOf(BuildContext context) => Device.compact(context) ? 124 : 230;
 
 /// Start of the guide window: half an hour before now, on a :00/:30 mark.
 DateTime guideStart() {
@@ -36,11 +43,11 @@ class GuideHeader extends StatelessWidget {
       height: 32,
       child: Row(
         children: [
-          const SizedBox(width: _channelWidth + 8),
+          SizedBox(width: _channelWidthOf(context) + 8),
           Expanded(
             child: LayoutBuilder(
               builder: (context, c) {
-                final total = guideSpan.inMinutes;
+                final total = guideSpanOf(context).inMinutes;
                 final now = DateTime.now().difference(from).inMinutes;
                 return Stack(
                   clipBehavior: Clip.none,
@@ -98,7 +105,7 @@ class _NowMarkerState extends State<_NowMarker> {
 
   @override
   Widget build(BuildContext context) {
-    final at = DateTime.now().difference(widget.from).inSeconds / guideSpan.inSeconds;
+    final at = DateTime.now().difference(widget.from).inSeconds / guideSpanOf(context).inSeconds;
     if (at < 0 || at > 1) return const SizedBox.shrink();
     return Positioned(
       left: widget.width * at - 1,
@@ -124,7 +131,8 @@ class GuideRow extends StatelessWidget {
     final epg = context.watch<EpgService>();
     final reminders = context.watch<Reminders>();
     final myNumber = context.watch<ChannelNumbers>().numberOf(channel);
-    final to = from.add(guideSpan);
+    final to = from.add(guideSpanOf(context));
+    final compact = Device.compact(context);
     // Its own guide or a twin's; channels with neither are not asked.
     final programs = epg.range(channel.id, from, to);
     final now = DateTime.now();
@@ -138,7 +146,7 @@ class GuideRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: _channelWidth,
+              width: _channelWidthOf(context),
               child: FocusableCard(
                 focusScale: 1.0,
                 radius: 6,
@@ -146,24 +154,30 @@ class GuideRow extends StatelessWidget {
                 onLongPress: () => channelMenu(context, channel, onPlay),
                 child: Row(
                   children: [
-                    SizedBox(
-                      width: 40,
-                      child: Text(
-                        '${myNumber ?? channel.number ?? ''}',
-                        textAlign: TextAlign.center,
-                        style: myNumber != null
-                            ? TextStyle(color: scheme.primary, fontSize: 15, fontWeight: FontWeight.w800)
-                            : const TextStyle(color: Colors.white54, fontSize: 14),
+                    if (compact) const SizedBox(width: 6),
+                    if (!compact)
+                      SizedBox(
+                        width: 40,
+                        child: Text(
+                          '${myNumber ?? channel.number ?? ''}',
+                          textAlign: TextAlign.center,
+                          style: myNumber != null
+                              ? TextStyle(color: scheme.primary, fontSize: 15, fontWeight: FontWeight.w800)
+                              : const TextStyle(color: Colors.white54, fontSize: 14),
+                        ),
                       ),
+                    SizedBox(
+                      width: compact ? 36 : 48,
+                      height: 32,
+                      child: NetImage(channel.logo, fit: BoxFit.contain, cacheWidth: 96),
                     ),
-                    SizedBox(width: 48, height: 32, child: NetImage(channel.logo, fit: BoxFit.contain, cacheWidth: 96)),
-                    const SizedBox(width: 8),
+                    SizedBox(width: compact ? 6 : 8),
                     Expanded(
                       child: Text(
                         channel.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 15, height: 1.2),
+                        style: TextStyle(fontSize: compact ? 12 : 15, height: 1.2),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -187,7 +201,7 @@ class GuideRow extends StatelessWidget {
                       ),
                     );
                   }
-                  final total = guideSpan.inSeconds;
+                  final total = guideSpanOf(context).inSeconds;
                   return Stack(
                     children: [
                       for (final p in programs)

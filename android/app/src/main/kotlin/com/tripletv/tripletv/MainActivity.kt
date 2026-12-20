@@ -55,6 +55,19 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "matchFrameRate" -> result.success(matchFrameRate((call.arguments as Number).toDouble()))
                     "refreshRate" -> result.success(currentRefreshRate())
+                    // While a video plays the screen must not dim or sleep.
+                    "keepScreenOn" -> {
+                        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                        result.success(null)
+                    }
+                    // A TV (remote, leanback launcher) or a phone/tablet (touch).
+                    "isTv" -> result.success(
+                        (getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType ==
+                            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+                            packageManager.hasSystemFeature("android.software.leanback") ||
+                            !packageManager.hasSystemFeature("android.hardware.touchscreen")
+                    )
                     // Where Android extracted libtvtunnel.so (the VPN tunnel binary).
                     "nativeLibraryDir" -> result.success(applicationInfo.nativeLibraryDir)
                     else -> result.notImplemented()

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/device.dart';
 import '../../state/genre_index.dart' show formatRuntime;
 import 'focusable.dart';
 
@@ -45,7 +46,7 @@ class _DwellPreviewState extends State<DwellPreview> {
 
   void _onFocus(bool f) {
     _focused = f;
-    if (f) {
+    if (f && Device.focusVisible) {
       _arm(widget.focusDelay);
     } else {
       _hide();

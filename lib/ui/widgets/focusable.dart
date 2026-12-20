@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../core/device.dart';
+
 import 'tv_actions.dart';
 
 /// Card that reacts to D-pad focus (border + slight zoom) as well as to mouse
@@ -58,9 +60,11 @@ class _FocusableCardState extends State<FocusableCard> {
           autofocus: widget.autofocus,
           onTap: widget.onTap,
           onFocusChange: (f) {
-            setState(() => _focused = f);
+            // Touch: the card is opened, not highlighted (no ring, no scroll).
+            final shown = f && Device.focusVisible;
+            setState(() => _focused = shown);
             widget.onFocusChange?.call(f);
-            if (f) WidgetsBinding.instance.addPostFrameCallback((_) => revealWithMargin(context));
+            if (shown) WidgetsBinding.instance.addPostFrameCallback((_) => revealWithMargin(context));
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),

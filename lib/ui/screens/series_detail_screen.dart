@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../stremio/stremio.dart';
 import '../../addons/addon.dart';
 import '../../addons/addon_manager.dart';
+import '../../core/device.dart';
 import '../../core/title_utils.dart';
 import '../../state/app_state.dart';
 import '../../state/my_list.dart';
@@ -60,6 +61,80 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
         .catchError((_) {});
   }
 
+  /// Ver luego, favoritos, buscar en el catálogo.
+  Widget _actions() => Builder(
+    builder: (context) {
+      final list = context.watch<MyList>();
+      final key = seriesKey(widget.item);
+      SavedItem saved() => SavedItem(key, DateTime.now(), series: widget.item);
+      final later = list.contains(ListKind.later, key);
+      final fav = list.contains(ListKind.favorites, key);
+      // The episode list keeps the first focus.
+      return ActionBar(
+        autofocus: false,
+        actions: [
+          BarAction(
+            later ? Icons.bookmark : Icons.bookmark_border,
+            later ? 'Quitar de "Ver luego"' : 'Ver luego',
+            () => list.toggle(ListKind.later, saved()),
+            color: later ? Colors.amber : null,
+          ),
+          BarAction(
+            fav ? Icons.favorite : Icons.favorite_border,
+            fav ? 'Quitar de favoritos' : 'Favorito',
+            () => list.toggle(ListKind.favorites, saved()),
+            color: fav ? Colors.redAccent : null,
+          ),
+          BarAction(
+            Icons.manage_search,
+            'Buscar en todo el catálogo',
+            () => searchEverywhere(context, cleanTitle(widget.item.name).title),
+          ),
+        ],
+      );
+    },
+  );
+
+  /// Phone: poster and actions side by side, then the seasons as chips.
+  List<Widget> _compactHeader(SeriesInfo info, int season, WatchHistory history) => [
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            width: 110,
+            height: 165,
+            child: NetImage(info.cover ?? _details?.poster, fallback: Icons.video_library, cacheWidth: 330),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: _actions()),
+      ],
+    ),
+    const SizedBox(height: 12),
+    SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final s in info.seasons.keys)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                selected: s == season,
+                label: Text(
+                  '${s == 0 ? 'Especiales' : 'T$s'} · '
+                  '${info.seasons[s]!.where((e) => history.isWatched('e:${e.id}')).length}/${info.seasons[s]!.length}',
+                ),
+                onSelected: (_) => setState(() => _season = s),
+              ),
+            ),
+        ],
+      ),
+    ),
+    const SizedBox(height: 12),
+  ];
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.item.name)),
@@ -85,80 +160,53 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     // Focus the first episode not yet watched.
     final firstPending = playlist.indexWhere((p) => !history.isWatched(p.id));
 
+    // A phone held upright: no side column; poster, actions and seasons go
+    // at the top of the episode list.
+    final compact = Device.compact(context);
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(compact ? 12 : 24),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 220,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: AspectRatio(
-                    aspectRatio: 2 / 3,
-                    child: NetImage(info.cover ?? _details?.poster, fallback: Icons.video_library, cacheWidth: 440),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Builder(
-                  builder: (context) {
-                    final list = context.watch<MyList>();
-                    final key = seriesKey(widget.item);
-                    SavedItem saved() => SavedItem(key, DateTime.now(), series: widget.item);
-                    final later = list.contains(ListKind.later, key);
-                    final fav = list.contains(ListKind.favorites, key);
-                    // The episode list keeps the first focus.
-                    return ActionBar(
-                      autofocus: false,
-                      actions: [
-                        BarAction(
-                          later ? Icons.bookmark : Icons.bookmark_border,
-                          later ? 'Quitar de "Ver luego"' : 'Ver luego',
-                          () => list.toggle(ListKind.later, saved()),
-                          color: later ? Colors.amber : null,
-                        ),
-                        BarAction(
-                          fav ? Icons.favorite : Icons.favorite_border,
-                          fav ? 'Quitar de favoritos' : 'Favorito',
-                          () => list.toggle(ListKind.favorites, saved()),
-                          color: fav ? Colors.redAccent : null,
-                        ),
-                        BarAction(
-                          Icons.manage_search,
-                          'Buscar en todo el catálogo',
-                          () => searchEverywhere(context, cleanTitle(widget.item.name).title),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: FocusTraversalGroup(
-                    child: ListView(
-                      children: [
-                        for (final s in info.seasons.keys)
-                          ListTile(
-                            visualDensity: VisualDensity.compact,
-                            selected: s == season,
-                            title: Text(s == 0 ? 'Especiales' : 'Temporada $s'),
-                            trailing: Text(
-                              '${info.seasons[s]!.where((e) => history.isWatched('e:${e.id}')).length}/${info.seasons[s]!.length}',
-                              style: const TextStyle(fontSize: 14, color: Colors.white54),
-                            ),
-                            onTap: () => setState(() => _season = s),
-                          ),
-                      ],
+          if (!compact)
+            SizedBox(
+              width: 220,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: AspectRatio(
+                      aspectRatio: 2 / 3,
+                      child: NetImage(info.cover ?? _details?.poster, fallback: Icons.video_library, cacheWidth: 440),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  _actions(),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: FocusTraversalGroup(
+                      child: ListView(
+                        children: [
+                          for (final s in info.seasons.keys)
+                            ListTile(
+                              visualDensity: VisualDensity.compact,
+                              selected: s == season,
+                              title: Text(s == 0 ? 'Especiales' : 'Temporada $s'),
+                              trailing: Text(
+                                '${info.seasons[s]!.where((e) => history.isWatched('e:${e.id}')).length}/${info.seasons[s]!.length}',
+                                style: const TextStyle(fontSize: 14, color: Colors.white54),
+                              ),
+                              onTap: () => setState(() => _season = s),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 24),
+          if (!compact) const SizedBox(width: 24),
           Expanded(
             child: FocusTraversalGroup(
               child: ListView.builder(
@@ -186,11 +234,12 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (compact) ..._compactHeader(info, season, history),
                           Text(
                             plot ?? '',
                             maxLines: 5,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 20, height: 1.4),
+                            style: TextStyle(fontSize: compact ? 16 : 20, height: 1.4),
                           ),
                           const SizedBox(height: 12),
                           CatalogPlaces(

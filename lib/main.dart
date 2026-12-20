@@ -27,6 +27,7 @@ import 'state/my_list.dart';
 import 'state/watch_history.dart';
 import 'ui/screens/home_screen.dart';
 import 'ui/screens/profiles_screen.dart';
+import 'core/device.dart';
 import 'ui/widgets/brand.dart';
 import 'ui/widgets/focusable.dart';
 
@@ -37,7 +38,8 @@ Future<void> main() async {
   // A TV is driven by the remote: always show where the focus is. Flutter's
   // automatic mode stays in "touch" on Android, which hides the focus of list
   // rows (ListTile, switches, checkboxes): only buttons showed it.
-  if (Platform.isAndroid) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+  await Device.init();
+  if (Device.isTv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   DesktopWindow.setTitle(kAppName);
 
   final prefs = await SharedPreferences.getInstance();
@@ -118,7 +120,7 @@ class TripleTvApp extends StatelessWidget {
       builder: (context, child) => Selector<AppState, int>(
         selector: (_, s) => s.settings.screenMargin,
         builder: (_, margin, _) => UiScale(
-          margin: margin / 100,
+          margin: Device.touch ? 0 : margin / 100,
           child: FocusRescue(
             child: Selector<AppState, String>(
               selector: (_, s) => s.settings.background,
@@ -211,6 +213,7 @@ class _FocusRescueState extends State<FocusRescue> {
   /// the focused item fits on screen with the list at its very top, go to
   /// the top, header included.
   void _onFocusChange() {
+    if (!Device.focusVisible) return;
     final ctx = FocusManager.instance.primaryFocus?.context;
     if (ctx == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -290,7 +293,8 @@ class UiScale extends StatelessWidget {
       if (!c.hasBoundedWidth || !c.hasBoundedHeight || c.maxWidth <= 0 || c.maxHeight <= 0) return child;
       final mx = c.maxWidth * margin, my = c.maxHeight * margin;
       final w = c.maxWidth - 2 * mx, fullH = c.maxHeight - 2 * my;
-      final scaled = Platform.isAndroid ? (w - _target).abs() > 1 : w < 1200;
+      // Phones and tablets keep their own size: their layouts adapt instead.
+      final scaled = Device.touch ? false : (Platform.isAndroid ? (w - _target).abs() > 1 : w < 1200);
       final mq = MediaQuery.of(context);
       Widget out = child;
       if (scaled) {

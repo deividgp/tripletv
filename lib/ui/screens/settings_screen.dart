@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/device.dart';
 import '../../core/lang.dart';
 import '../../core/vpn.dart';
 import '../../player/subtitle_style.dart';
@@ -108,7 +109,7 @@ class SettingsScreen extends StatelessWidget {
           onChanged: (v) => app.updateSettings(s.copyWith(nightMode: v)),
         ),
         const SettingsSection('Reproducción'),
-        if (Platform.isAndroid)
+        if (Device.isTv)
           SwitchListTile(
             secondary: const Icon(Icons.slow_motion_video),
             title: const Text('Ajustar la frecuencia de la pantalla al vídeo'),
@@ -145,15 +146,16 @@ class SettingsScreen extends StatelessWidget {
             if (r != null) app.updateSettings(s.copyWith(background: r));
           },
         ),
-        CycleTile<int>(
-          icon: Icons.fit_screen_outlined,
-          title: 'Margen de pantalla',
-          subtitle: 'Si la tele corta los bordes, súbelo con → hasta ver la interfaz entera',
-          values: const [0, 1, 2, 3, 4, 5],
-          value: s.screenMargin,
-          label: (v) => v == 0 ? 'Sin margen' : '$v %',
-          onChanged: (v) => app.updateSettings(s.copyWith(screenMargin: v)),
-        ),
+        if (!Device.touch)
+          CycleTile<int>(
+            icon: Icons.fit_screen_outlined,
+            title: 'Margen de pantalla',
+            subtitle: 'Si la tele corta los bordes, súbelo con → hasta ver la interfaz entera',
+            values: const [0, 1, 2, 3, 4, 5],
+            value: s.screenMargin,
+            label: (v) => v == 0 ? 'Sin margen' : '$v %',
+            onChanged: (v) => app.updateSettings(s.copyWith(screenMargin: v)),
+          ),
         ListTile(
           leading: const Icon(Icons.extension),
           title: const Text('Addons'),
