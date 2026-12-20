@@ -199,14 +199,18 @@ Future<double?> measureDownload(
     final warmUp = time ~/ 5;
     double? finish() {
       final secs = watch.elapsedMicroseconds / 1e6;
-      return secs < 0.5 || counted < (256 << 10) ? null : counted * 8 / secs;
+      return secs < 0.1 || counted < (512 << 10) ? null : counted * 8 / secs;
     }
 
     final started = DateTime.now();
     sub = res.stream.listen(
       (chunk) {
         total += chunk.length;
-        if (!watch.isRunning && DateTime.now().difference(started) >= warmUp) watch.start();
+        // Counting starts after the warm-up or the first MB, whichever comes
+        // first (on a very fast line the whole sample takes under a second).
+        if (!watch.isRunning && (DateTime.now().difference(started) >= warmUp || total >= 1 << 20)) {
+          watch.start();
+        }
         if (watch.isRunning) counted += chunk.length;
         if (total >= maxBytes && !done.isCompleted) done.complete(finish());
       },
